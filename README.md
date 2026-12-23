@@ -205,7 +205,7 @@ Ideias, avisos de erro e código são bem-vindos.
 
 **Quer mexer no código?** Você precisa do [Node.js](https://nodejs.org/) e do Git, no Windows.
 
-1. Faça um fork e baixe o projeto:
+1. Faça um fork e baixe o projeto, trocando `SEU-USUARIO` pelo seu nome de usuário no GitHub:
    ```
    git clone https://github.com/SEU-USUARIO/peagate.git
    cd peagate

@@ -1,6 +1,6 @@
 // Sons dos avisos: um arquivo por tipo, na pasta sounds. Todos saem das mesmas duas
 // notas gravadas. Subir = chegar ou começar; descer = sair ou parar.
-const SOUND_VOL = .4;
+const SOUND_VOL = 1; // acima de 1, dois sons juntos poderiam distorcer
 const SAME_SOUND_GAP = 250; // ms: vários de uma vez tocam um só
 const sounds = {};
 for (const name of ['join', 'leave', 'friend', 'enter', 'exit', 'start', 'stop']) {
