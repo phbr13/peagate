@@ -18,4 +18,5 @@ Link fixo para mandar às pessoas:
 https://github.com/phbr13/peagate/releases/latest/download/Peagate-Setup.exe
 
 ## audiocap.exe
-Só precisa recompilar se mudar o `audiocap.cpp`.
+Só precisa recompilar se mudar o `audiocap.cpp`. No MSYS2 (MinGW64):
+`g++ -O2 -s -static -o audiocap.exe audiocap.cpp -lole32 -luuid`

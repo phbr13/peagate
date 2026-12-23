@@ -202,9 +202,11 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/source' && local) {
     // name null = monitor principal; available false = a janela escolhida foi fechada
-    const list = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } }).catch(() => []);
+    const thumb = req.url.endsWith('?thumb=1');
+    const list = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: thumb ? { width: 960, height: 540 } : { width: 0, height: 0 } }).catch(() => []);
+    const src = pickSource(list);
     res.setHeader('Content-Type', 'application/json');
-    return res.end(JSON.stringify({ name: chosenSource && chosenSource.name, available: !!pickSource(list) }));
+    return res.end(JSON.stringify({ id: src && src.id, name: chosenSource && chosenSource.name, available: !!src, thumb: thumb && src ? src.thumbnail.toDataURL() : undefined }));
   }
   if (p === '/update' && local) {
     if (req.method === 'POST') {
@@ -247,6 +249,15 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify({ ok: true }));
   }
 
+  if (p === '/banned' && local) {
+    res.setHeader('Content-Type', 'application/json');
+    return res.end(JSON.stringify([...banned].map(([ip, name]) => ({ ip, name }))));
+  }
+  if (p === '/unban' && local && req.method === 'POST') {
+    banned.delete(String((await readBody(req)).ip));
+    res.setHeader('Content-Type', 'application/json');
+    return res.end(JSON.stringify({ ok: true }));
+  }
   if (p === '/whitelist' && local) {
     if (req.method === 'POST') {
       const body = await readBody(req);
@@ -265,7 +276,8 @@ const server = http.createServer(async (req, res) => {
   const FILES = {
     '/': ['viewer.html', 'text/html; charset=utf-8'],
     '/host.html': local && ['host.html', 'text/html; charset=utf-8'],
-    '/logo.png': ['logo.png', 'image/png']
+    '/logo.png': ['logo.png', 'image/png'],
+    '/icon.ico': ['icon.ico', 'image/x-icon']
   };
   const f = FILES[p];
   if (!f) { res.statusCode = 404; return res.end('404'); }
@@ -277,7 +289,7 @@ const server = http.createServer(async (req, res) => {
 let host = null;
 let nextId = 1;
 const viewers = new Map();
-const banned = new Set();
+const banned = new Map(); // ip -> nome, até fechar o app
 const wss = new WebSocketServer({ server, path: '/ws' });
 
 // heartbeat: derruba conexões mortas (rede caiu sem fechar o socket), senão
@@ -291,15 +303,15 @@ setInterval(() => {
 }, 10000);
 wss.on('connection', ws => { ws.alive = true; ws.on('pong', () => { ws.alive = true; }); });
 
-// ---- captura de áudio sem o Discord (audiocap.exe) ----
+// ---- captura de áudio sem o Discord e sem o próprio Peagate (audiocap.exe) ----
 let cap = null;
 function stopCapture() { if (cap) { cap.kill(); cap = null; } }
-function startCapture() {
+function startCapture(withDiscord) {
   stopCapture();
   // no app instalado o código fica dentro do app.asar, mas um .exe precisa estar fora dele
   const exe = path.join(__dirname, 'audiocap.exe').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
   if (!fs.existsSync(exe)) return send(host, { type: 'audio-info', text: 'ERR audiocap.exe não encontrado na pasta do Peagate' });
-  const p = spawn(exe, [], { windowsHide: true });
+  const p = spawn(exe, ['--app=' + process.pid, ...(withDiscord ? ['--com-discord'] : [])], { windowsHide: true });
   cap = p;
   let carry = Buffer.alloc(0);
   p.stdout.on('data', chunk => {
@@ -308,9 +320,14 @@ function startCapture() {
     carry = b.subarray(n);
     if (n && host && host.readyState === 1) host.send(b.subarray(0, n));
   });
-  p.stderr.on('data', d => send(host, { type: 'audio-info', text: d.toString() }));
+  p.stderr.on('data', d => cap === p && send(host, { type: 'audio-info', text: d.toString() }));
   p.on('error', e => send(host, { type: 'audio-info', text: 'ERR ' + e.message }));
-  p.on('exit', code => { if (cap === p) cap = null; send(host, { type: 'audio-info', text: 'EXIT código ' + code }); });
+  p.on('exit', code => {
+    if (cap !== p) return; // nós mesmos encerramos
+    cap = null;
+    if (code === 3) return startCapture(withDiscord); // o Discord abriu agora: recomeça sem ele
+    send(host, { type: 'audio-info', text: 'EXIT código ' + code });
+  });
 }
 
 wss.on('connection', (ws, req) => {
@@ -322,7 +339,7 @@ wss.on('connection', (ws, req) => {
     host = ws;
     ws.on('message', raw => {
       const m = parse(raw);
-      if (m.type === 'audio-start') return startCapture();
+      if (m.type === 'audio-start') return startCapture(m.discord === true);
       if (m.type === 'audio-stop') return stopCapture();
       if (m.type === 'live') { isLive = true; return; }
       if (m.type === 'stopped') { isLive = false; return viewers.forEach(v => send(v.ws, { type: 'stopped' })); }
@@ -330,7 +347,7 @@ wss.on('connection', (ws, req) => {
       if (!v) return;
       if (m.type === 'signal') send(v.ws, { type: 'signal', data: m.data });
       if (m.type === 'kick') {
-        if (m.ban) banned.add(v.ip);
+        if (m.ban) banned.set(v.ip, v.name);
         send(v.ws, { type: m.ban ? 'banned' : 'kicked' });
         v.ws.close();
       }
@@ -356,9 +373,9 @@ wss.on('connection', (ws, req) => {
         if (v.ip === ip) { send(ws, { type: 'already-connected' }); return ws.close(); }
       }
       id = nextId++;
-      viewers.set(id, { ws, ip });
       const nick = (loadFriends()[ip] || {}).nickname;
       const name = isSelf(ip) ? 'Você' : (nick || String(m.name || 'Visitante').trim().slice(0, 30) || 'Visitante');
+      viewers.set(id, { ws, ip, name });
       send(host, { type: 'viewer-join', id, name, ip });
       send(ws, { type: 'joined' });
     } else if (m.type === 'signal' && id) {
@@ -374,6 +391,7 @@ let win = null;
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(() => {
   whitelist = loadWhitelist();
+  if (app.isPackaged) app.setAppUserModelId('com.phbr13.peagate'); // identifica as notificações no Windows
   session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
     desktopCapturer.getSources({ types: ['screen', 'window'] })
       .catch(err => { console.error('getSources falhou:', err); return []; })
@@ -391,7 +409,7 @@ else app.whenReady().then(() => {
   });
   updater.start();
   server.listen(PORT, '0.0.0.0', () => {
-    const w = win = new BrowserWindow({ width: 980, height: 720, autoHideMenuBar: true, backgroundColor: '#000000', icon: path.join(__dirname, 'icon.ico') });
+    const w = win = new BrowserWindow({ width: 1180, height: 800, minWidth: 720, minHeight: 540, autoHideMenuBar: true, backgroundColor: '#111112', icon: path.join(__dirname, 'icon.ico') });
     // A tela do amigo agora abre numa aba dentro do app (iframe). Se algum link
     // tentar abrir uma janela nova, ele vai pro navegador padrão do Windows.
     w.webContents.setWindowOpenHandler(({ url }) => {
