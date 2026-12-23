@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Peagate</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icon.ico">
+<link rel="stylesheet" href="/host.css">
+<script>
+// antes de desenhar, para a janela não piscar na cor errada
+try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('peagate-prefs')).theme || 'padrao'; } catch { document.documentElement.dataset.theme = 'padrao'; }
+</script></head><body>
+
+<div id="gate"><div>
+  <img src="/logo.png" alt="">
+  <h1 id="gatetxt">Procurando o Radmin VPN...</h1>
+  <div id="gateHelp" hidden>
+    <p>O Peagate usa o Radmin VPN, um programa gratuito, para conectar você aos seus amigos.</p>
+    <ol><li>Instale e abra o Radmin VPN.</li><li>Entre na mesma rede que os seus amigos.</li><li>Volte aqui. O Peagate abre sozinho.</li></ol>
+  </div>
+  <div><button id="getRadmin" class="primary" hidden>Baixar o Radmin VPN</button></div>
+</div></div>
+
+<div id="app" class="app">
+  <nav class="sidebar" aria-label="Seções">
+    <div class="brand"><img src="/logo.png" alt="">Peagate</div>
+    <button class="tab-btn active" data-tab="share"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Transmitir</button>
+    <button class="tab-btn" data-tab="friends"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4.5a4 4 0 0 1 0 7M18.5 15.5c2.2.8 3.5 2.6 3.5 5.5"/></svg>Amigos<span id="friendsLive" class="pill" hidden></span></button>
+    <button class="tab-btn" data-tab="settings"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg>Configurações</button>
+    <div id="watching" hidden><p class="hint">Telas abertas</p><div id="screenTabs"></div></div>
+    <div class="foot">
+      <div id="onair" hidden><strong><i class="dot"></i><span id="onairTxt"></span></strong><button id="onairStop" class="sm danger">Parar transmissão</button></div>
+      <button id="version" class="version quiet" disabled></button>
+    </div>
+  </nav>
+
+  <main class="content">
+    <div class="page tabpane" data-tab="share">
+      <h1>Transmitir</h1>
+      <div class="cols">
+        <div>
+          <div class="stage">
+            <img id="still" alt="">
+            <video id="preview" autoplay muted playsinline hidden></video>
+            <p id="noPreview" class="note" hidden>A prévia está desligada, mas a sua tela continua sendo transmitida.</p>
+            <svg id="bars" class="bars" viewBox="0 0 160 90" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+          <div class="controls">
+            <label class="field">Tela ou janela<button id="pickSource" type="button"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span id="sourceName">Monitor principal</span></button></label>
+            <label class="field">Qualidade<select id="preset"></select></label>
+            <label class="field">Som do PC<span class="soundbox"><input id="audio" class="switch" type="checkbox"></span></label>
+          </div>
+          <div class="go"><button id="start" class="primary">Começar a transmitir</button><p id="status" role="status"></p></div>
+        </div>
+
+        <div class="side">
+          <section>
+            <h2>Convidar</h2>
+            <div class="inline"><input id="link" type="text" readonly aria-label="Link de convite"><button id="copy">Copiar</button></div>
+            <p class="hint">Mande este link para quem você quer que assista. Ele abre direto no navegador.</p>
+          </section>
+          <section>
+            <h2>Quem pode entrar</h2>
+            <label class="choice"><input id="wlAll" type="radio" name="wl"><span>Qualquer um com o link</span></label>
+            <label class="choice"><input id="wlOnly" type="radio" name="wl"><span>Só quem eu escolher</span></label>
+            <div id="wlList" class="checks"></div>
+            <p id="wlHint" class="hint warn"></p>
+          </section>
+          <section>
+            <h2 id="listTitle">Assistindo agora</h2>
+            <ul id="list"></ul>
+            <p id="listEmpty" class="hint">Ninguém entrou ainda.</p>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="page narrow tabpane" data-tab="friends" hidden>
+      <h1>Amigos</h1>
+      <ul id="friendList" class="friends"></ul>
+      <p id="friendEmpty" class="empty" hidden>Você ainda não adicionou nenhum amigo. Coloque o IP de alguém aqui embaixo para começar.</p>
+      <div class="duo">
+        <div>
+          <h2>Adicionar amigo</h2>
+          <div class="inline"><input id="newFriendIp" type="text" placeholder="26.0.0.0" aria-label="IP do amigo no Radmin"><button id="addFriend" class="primary">Adicionar</button></div>
+          <p id="addHint" class="hint">É o IP que aparece no Radmin do seu amigo.</p>
+        </div>
+        <div>
+          <h2>Seu IP</h2>
+          <div class="inline"><input id="ownip" type="text" readonly aria-label="Seu IP no Radmin"><button id="copyip">Copiar</button></div>
+          <p class="hint">Mande para o seu amigo, porque ele também precisa adicionar você.</p>
+        </div>
+      </div>
+      <div id="bannedBox" class="block" hidden>
+        <h2>Bloqueados</h2>
+        <ul id="bannedList" class="friends"></ul>
+        <p class="hint">Essas pessoas não conseguem entrar até você fechar o Peagate.</p>
+      </div>
+    </div>
+
+    <div class="page narrow tabpane" data-tab="settings" hidden>
+      <h1>Configurações</h1>
+      <section class="set">
+        <div class="top"><h2 id="themeTitle">Visual</h2></div>
+        <div class="themes" role="radiogroup" aria-labelledby="themeTitle">
+          <label><input type="radio" name="theme" value="padrao"><span class="mini" data-theme="padrao"><i></i><b></b></span>Padrão</label>
+          <label><input type="radio" name="theme" value="verde"><span class="mini" data-theme="verde"><i></i><b></b></span>Verde</label>
+          <label><input type="radio" name="theme" value="roxo"><span class="mini" data-theme="roxo"><i></i><b></b></span>Roxo</label>
+          <label><input type="radio" name="theme" value="azul"><span class="mini" data-theme="azul"><i></i><b></b></span>Azul</label>
+          <label><input type="radio" name="theme" value="vinho"><span class="mini" data-theme="vinho"><i></i><b></b></span>Vinho</label>
+        </div>
+      </section>
+      <section class="set">
+        <div class="top"><h2>Vídeo</h2><button id="qReset" class="quiet sm">Voltar ao padrão</button></div>
+        <label class="opt"><span>Qualidade da imagem<small>Quanto mais alta, mais bonita a imagem e mais internet ela gasta.</small></span>
+          <select id="qBitrate"><option value="3000">Leve (3 Mbps)</option><option value="6000">Boa (6 Mbps)</option><option value="10000">Alta (10 Mbps)</option><option value="20000">Máxima (20 Mbps)</option></select></label>
+        <label class="opt"><span>Quadros por segundo<small>Com 60, jogos e vídeos ficam mais fluidos para quem assiste.</small></span>
+          <select id="qFps"><option value="30">30 fps</option><option value="60">60 fps</option></select></label>
+        <label class="opt"><span>Resolução máxima<small>Se a transmissão estiver travando, experimente diminuir aqui.</small></span>
+          <select id="qRes"><option value="0">Original</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option></select></label>
+        <label class="opt"><span>Se a internet ficar lenta<small>O que o Peagate deve preservar quando a conexão piorar.</small></span>
+          <select id="qMode"><option value="auto">Equilibrar</option><option value="detail">Imagem nítida</option><option value="motion">Movimento suave</option></select></label>
+        <label class="opt"><span>Formato do vídeo<small>Se alguém não conseguir ver a sua tela, experimente trocar.</small></span>
+          <select id="qCodec"><option value="H264">H.264 (recomendado)</option><option value="VP9">VP9</option><option value="AV1">AV1</option><option value="VP8">VP8</option><option value="auto">Automático</option></select></label>
+      </section>
+      <section class="set">
+        <div class="top"><h2>Som</h2></div>
+        <label class="opt"><span>Compartilhar o áudio do Discord<small>Com isso ligado, quem está em chamada com você ouve a própria voz de volta, como um eco.</small></span><input class="switch" type="checkbox" data-pref="discord"></label>
+      </section>
+      <section class="set">
+        <div class="top"><h2>Avisos</h2></div>
+        <label class="opt"><span>Alguém entrou ou saiu da minha transmissão</span><input class="switch" type="checkbox" data-pref="notifyJoin"></label>
+        <label class="opt"><span>Um amigo começou a transmitir</span><input class="switch" type="checkbox" data-pref="notifyFriend"></label>
+        <label class="opt"><span>Sons dos avisos<small>Um som curto para cada coisa que acontece. Quem assiste à sua tela não ouve.</small></span><input class="switch" type="checkbox" data-pref="sounds"></label>
+        <label class="opt"><span>Animações<small>Os movimentos rápidos dos avisos e do portão ao começar a transmitir.</small></span><input class="switch" type="checkbox" data-pref="anim"></label>
+      </section>
+      <section class="set">
+        <div class="top"><h2>Prévia</h2></div>
+        <label class="opt"><span>Mostrar a prévia da minha tela<small>É a imagem que aparece em Transmitir. Se o PC estiver pesado, pode desligar.</small></span><input class="switch" type="checkbox" data-pref="preview"></label>
+      </section>
+    </div>
+  </main>
+
+  <div id="screens" class="screens" hidden></div>
+</div>
+
+<div id="toast" role="status"></div>
+
+<div id="update" role="status" hidden>
+  <strong id="upTitle"></strong>
+  <p id="upText"></p>
+  <progress id="upBar" max="100" value="0" hidden></progress>
+  <div id="upBtns" class="inline"><button id="upYes" class="primary sm">Atualizar agora</button><button id="upNo" class="quiet sm">Agora não</button></div>
+</div>
+
+<dialog id="picker" aria-labelledby="pickTitle">
+  <div class="top"><h2 id="pickTitle">O que você quer transmitir?</h2><button id="pickClose" class="quiet">Cancelar</button></div>
+  <div id="pickGrid"></div>
+</dialog>
+<dialog id="ask"><p id="askText"></p><div class="acts"><button id="askNo">Cancelar</button><button id="askYes" class="primary"></button></div></dialog>
+
+<script src="/js/base.js"></script>
+<script src="/js/sounds.js"></script>
+<script src="/js/tabs.js"></script>
+<script src="/js/video.js"></script>
+<script src="/js/viewers.js"></script>
+<script src="/js/audio.js"></script>
+<script src="/js/stream.js"></script>
+<script src="/js/friends.js"></script>
+<script src="/js/update.js"></script>
+<script src="/js/start.js"></script>
+</body></html>

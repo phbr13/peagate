@@ -1,0 +1,160 @@
+// Seção Transmitir: começar, parar, escolher a tela e a prévia.
+const IDLE = 'Você não está transmitindo, então ninguém vê a sua tela.';
+let stream = null, starting = false;
+
+// ---------- começar e parar ----------
+const capture = () => {
+  const { fps } = qp();
+  return navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: fps, max: fps }, width: { max: 3840 }, height: { max: 2160 } }, audio: false });
+};
+const stopTracks = s => s.getTracks().forEach(t => t.stop());
+
+async function startStream() {
+  if (stream || starting) return;
+  starting = true;
+  say('Começando...');
+  let s = null;
+  try {
+    s = stream = await capture();
+    videoTrack().onended = stopStream;
+    applyTrackHints();
+    const audioError = $('audio').checked ? await addAudio(s) : '';
+    if (stream !== s) return; // parou enquanto ainda começava
+    setLive(true);
+    play('start');
+    tx({ type: 'live' });
+    say(s.getAudioTracks().length ? 'Você está no ar. Ligando o som...' : NO_SOUND + (audioError && ` (${audioError})`));
+    startPeers();
+  } catch (e) {
+    if (s) stopTracks(s);
+    stream = null;
+    stopAudio();
+    await explainFailure(e);
+  } finally { starting = false; }
+}
+// sem o som, a transmissão segue mesmo assim; devolve o motivo
+async function addAudio(s) {
+  audioLog = '';
+  try { s.addTrack(await startAudio()); return ''; }
+  catch (e) {
+    if (stream === s) stopAudio();
+    return `${e.name}: ${e.message}`;
+  }
+}
+async function explainFailure(e) {
+  const src = await refreshSource().catch(() => null);
+  if (!src || !src.name || src.available) return say(`Erro ao iniciar: ${e.name} - ${e.message}`);
+  await post('/source', {});
+  await refreshSource();
+  say(`"${src.name}" não está mais aberta. Escolha de novo o que transmitir (voltou para o monitor principal).`);
+}
+
+function stopStream() {
+  if (!stream) return;
+  stopTracks(stream);
+  stream = null;
+  stopAudio();
+  [...peers.keys()].forEach(closePeer);
+  tx({ type: 'stopped' });
+  setLive(false);
+  play('stop');
+  say(IDLE);
+  refreshStill();
+}
+$('start').onclick = () => (stream ? stopStream() : startStream());
+$('onairStop').onclick = stopStream;
+
+function setLive(live) {
+  $('start').textContent = live ? 'Parar transmissão' : 'Começar a transmitir';
+  document.body.classList.toggle('live', live);
+  // no ar, a chave liga e desliga o som na hora; se começou sem som, só na próxima
+  $('audio').disabled = live && !stream.getAudioTracks().length;
+  showPreview();
+  refreshViewers();
+}
+
+// ---------- prévia ----------
+// só desenha quando está à vista
+function showPreview() {
+  const v = $('preview'), on = !!stream && prefs.preview && shareVisible();
+  show('noPreview', stream && !prefs.preview);
+  show('still', !stream);
+  v.hidden = !on;
+  if (!on) v.srcObject = null;
+  else if (!v.srcObject || v.srcObject.getVideoTracks()[0] !== videoTrack()) v.srcObject = new MediaStream([videoTrack()]);
+}
+// imagem parada, atrás das grades, do que vai ser transmitido
+async function refreshStill() {
+  if (stream || !shareVisible()) return;
+  const { thumb } = await getJson('/source?thumb=1').catch(() => ({}));
+  if (thumb) $('still').src = thumb; else $('still').removeAttribute('src');
+}
+window.addEventListener('focus', refreshStill);
+
+// grades do portão: descem quando está parado, sobem quando entra no ar
+{
+  const xs = Array.from({ length: 10 }, (_, i) => 8 + i * 16);
+  const path = (f, attrs) => `<path ${attrs} d="${f}"/>`;
+  const vertical = xs.map(x => `M${x} 0V80`).join(''), horizontal = [10, 32, 54, 76].map(y => `M0 ${y}H160`).join('');
+  const shine = xs.map(x => `M${x - 1} 0V80`).join(''), tips = xs.map(x => `M${x - 2.4} 79h4.8L${x} 90z`).join('');
+  $('bars').innerHTML = path(horizontal, 'fill="none" stroke="var(--bar)" stroke-width="1.8"')
+    + path(vertical, 'fill="none" stroke="var(--bar)" stroke-width="2.6"')
+    + path(shine, 'fill="none" stroke="var(--stone)" stroke-width=".5"')
+    + path(tips, 'fill="var(--bar)"');
+}
+
+// ---------- escolher monitor ou janela ----------
+// quem sabe o que vai ser transmitido é o programa; o botão só mostra
+async function refreshSource() {
+  const s = await getJson('/source');
+  $('sourceName').textContent = s.name || 'Monitor principal';
+  return s;
+}
+async function chooseSource(s) {
+  await post('/source', { id: s.id, name: s.name });
+  $('sourceName').textContent = s.name;
+  $('picker').close();
+  if (stream) switchSource().catch(e => say('Erro ao trocar a tela: ' + e.message));
+  else refreshStill();
+}
+function sourceCard(s, selected) {
+  const b = btn('', () => chooseSource(s), 'src' + (selected ? ' on' : ''));
+  const img = el('img'), name = el('span', '', s.name || 'Tela');
+  img.src = s.thumb;
+  img.alt = '';
+  name.title = s.name;
+  b.append(img, name);
+  return b;
+}
+$('pickClose').onclick = () => $('picker').close();
+$('pickSource').onclick = async () => {
+  const grid = $('pickGrid');
+  grid.textContent = 'Procurando telas e janelas...';
+  $('picker').showModal();
+  const [list, cur] = await Promise.all([getJson('/sources').catch(() => []), refreshSource()]);
+  grid.textContent = list.length ? '' : 'Não foi possível listar as telas. Feche esta janela e tente de novo.';
+  for (const [title, items] of [['Monitores', list.filter(s => s.screen)], ['Janelas abertas', list.filter(s => !s.screen)]]) {
+    if (!items.length) continue;
+    const cards = el('div', 'grid');
+    cards.append(...items.map(s => sourceCard(s, s.id === cur.id)));
+    grid.append(el('h3', '', title), cards);
+  }
+};
+// troca o que está sendo transmitido sem derrubar quem está assistindo
+async function switchSource() {
+  const fresh = await capture(), track = fresh.getVideoTracks()[0], old = videoTrack();
+  if (!stream) return stopTracks(fresh); // parou enquanto trocava
+  old.onended = null;
+  stream.removeTrack(old);
+  old.stop();
+  stream.addTrack(track);
+  track.onended = stopStream;
+  showPreview();
+  applyTrackHints();
+  for (const pc of peers.values()) {
+    const video = pc.getTransceivers().find(t => t.receiver.track.kind === 'video');
+    if (!video) continue;
+    await video.sender.replaceTrack(track);
+    applyParams(pc);
+  }
+}

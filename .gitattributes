@@ -1,0 +1,6 @@
+# quebras de linha iguais em qualquer PC
+* text=auto eol=lf
+*.exe binary
+*.ico binary
+*.png binary
+*.ogg binary

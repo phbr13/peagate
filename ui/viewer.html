@@ -63,58 +63,67 @@ const q = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
 const v = $('v'), sound = $('sound');
 const say = t => { $('stxt').textContent = t; $('s').hidden = !t; };
-const tx = o => ws.send(JSON.stringify(o));
+const tx = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 let ws, pc, chain = Promise.resolve();
 let audioOn = false, actx, gain, srcNode;
 
-// Se a conexão com o host cair (rede piscou, Wi-Fi, etc.), tenta voltar sozinho.
-// Só para de tentar quando o host expulsou/bloqueou ou o link não vale mais.
-let finalState = false, notAllowed = false, retries = 0, retryTimer = null;
+// ---------- conexão com quem transmite ----------
+// Se cair (rede piscou, Wi-Fi, etc.), tenta voltar sozinho. Só para de tentar quando a
+// pessoa foi tirada ou bloqueada, ou quando o link não vale mais.
+let finalState = false, notAllowed = false, retries = 0;
+const FINAL = {
+  kicked: 'Você foi tirado da transmissão. Para voltar, abra o link de novo.',
+  banned: 'Você foi bloqueado nesta transmissão.',
+  badtoken: 'Este link não vale mais. Peça um novo para quem está transmitindo.',
+  'already-connected': 'Você já está assistindo em outra aba ou janela. Feche esta.'
+};
+const ON_MESSAGE = {
+  joined() { retries = 0; say('Você entrou. A tela aparece aqui quando a transmissão começar.'); },
+  signal(m) { chain = chain.then(() => handle(m.data)).catch(console.error); },
+  stopped() { drop(); say('A transmissão parou. Se ela voltar, aparece aqui sozinha.'); },
+  notallowed() { notAllowed = true; }, // continua tentando, caso liberem
+  ended() { ws.close(); } // quem transmite fechou ou recarregou: tenta voltar
+};
 function connect(name) {
-  clearTimeout(retryTimer);
-  const sock = new WebSocket(`ws://${location.host}/ws`);
-  ws = sock;
+  const sock = ws = new WebSocket(`ws://${location.host}/ws`);
+  notAllowed = false;
   sock.onopen = () => tx({ type: 'join', token: q.get('t'), name });
   sock.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.type === 'joined') { retries = 0; notAllowed = false; say('Você entrou. A tela aparece aqui quando a transmissão começar.'); }
-    else if (m.type === 'signal') chain = chain.then(() => handle(m.data)).catch(console.error);
-    else if (m.type === 'stopped') { drop(); say('A transmissão parou. Se ela voltar, aparece aqui sozinha.'); }
-    else if (m.type === 'kicked') { finalState = true; drop(); say('Você foi tirado da transmissão. Para voltar, abra o link de novo.'); }
-    else if (m.type === 'banned') { finalState = true; drop(); say('Você foi bloqueado nesta transmissão.'); }
-    else if (m.type === 'notallowed') notAllowed = true; // continua tentando pelo onclose, caso o host libere
-    else if (m.type === 'badtoken') { finalState = true; say('Este link não vale mais. Peça um novo para quem está transmitindo.'); }
-    else if (m.type === 'already-connected') {
-      // numa reconexão o servidor pode ainda não ter percebido a conexão antiga morta
-      if (retries > 0 && retries < 8) return;
-      finalState = true; say('Você já está assistindo em outra aba ou janela. Feche esta.');
-    }
-    else if (m.type === 'ended') { drop(); sock.close(); } // reconecta pelo onclose
+    if (ON_MESSAGE[m.type]) return ON_MESSAGE[m.type](m);
+    if (!FINAL[m.type]) return;
+    // numa reconexão, o outro lado pode ainda não ter percebido que a conexão antiga morreu
+    if (m.type === 'already-connected' && retries > 0 && retries < 8) return;
+    finalState = true;
+    drop();
+    say(FINAL[m.type]);
   };
   sock.onclose = () => {
-    if (ws !== sock || finalState) return;
+    if (finalState) return;
     drop();
     retries++;
     say(notAllowed ? 'Esta transmissão é só para convidados. Se liberarem você, a tela aparece aqui sozinha.' : 'A conexão caiu. Tentando de novo...');
-    retryTimer = setTimeout(() => connect(name), notAllowed ? 5000 : Math.min(1000 * retries, 5000));
+    setTimeout(connect, notAllowed ? 5000 : Math.min(1000 * retries, 5000), name);
   };
 }
 
+// ---------- vídeo ----------
 function drop() {
   if (pc) pc.close();
   pc = null;
   v.srcObject = null;
-  if (srcNode) { srcNode.disconnect(); srcNode = null; }
-  sound.hidden = true;
-  $('vol').hidden = true;
-  $('bar').hidden = true;
+  if (srcNode) srcNode.disconnect();
+  srcNode = null;
+  sound.hidden = $('vol').hidden = $('bar').hidden = true;
   document.body.classList.remove('idle');
   if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
 }
-
-function setup() {
-  pc = new RTCPeerConnection({ iceServers: [] });
-  pc.ontrack = e => {
+// "n" é o número da conexão: volta em toda resposta, para uma atrasada não estragar a próxima
+function setup(n) {
+  if (pc) pc.close();
+  const me = pc = new RTCPeerConnection({ iceServers: [] });
+  me.offerId = n;
+  me.ontrack = e => {
     if (v.srcObject !== e.streams[0]) v.srcObject = e.streams[0];
     v.play().catch(() => {});
     say('');
@@ -122,27 +131,26 @@ function setup() {
     wake();
     if (audioOn) initAudio(); else sound.hidden = false;
   };
-  pc.onicecandidate = e => e.candidate && tx({ type: 'signal', data: { ice: e.candidate } });
-  // se o vídeo cair, o host refaz a conexão sozinho; aqui só avisa
-  const me = pc;
-  pc.onconnectionstatechange = () => {
-    if (pc === me && pc.connectionState === 'failed') say('A conexão caiu. Tentando de novo...');
+  me.onicecandidate = e => { if (e.candidate && pc === me) tx({ type: 'signal', data: { n, ice: e.candidate } }); };
+  // se o vídeo cair, quem transmite refaz a conexão sozinho; aqui só avisa
+  me.onconnectionstatechange = () => {
+    if (pc === me && me.connectionState === 'failed') say('A conexão caiu. Tentando de novo...');
   };
+  return me;
 }
-
-async function handle(d) {
-  if (d.sdp) {
-    if (pc) pc.close();
-    setup();
+async function handle({ n, sdp, ice }) {
+  if (sdp) {
+    const me = setup(n);
     say('Conectando à transmissão...');
-    await pc.setRemoteDescription(d.sdp);
-    await pc.setLocalDescription(await pc.createAnswer());
-    tx({ type: 'signal', data: { sdp: pc.localDescription } });
-  } else if (d.ice && pc) {
-    await pc.addIceCandidate(d.ice).catch(() => {});
+    await me.setRemoteDescription(sdp);
+    await me.setLocalDescription(await me.createAnswer());
+    if (pc === me) tx({ type: 'signal', data: { n, sdp: me.localDescription } });
+  } else if (ice && pc && pc.offerId === n) {
+    await pc.addIceCandidate(ice).catch(() => {});
   }
 }
 
+// ---------- som ----------
 // O vídeo fica mudo; o som sai pelo Web Audio, que permite passar de 100%
 let muted = false;
 $('slider').value = localStorage.getItem('peagate-volume') || 100;
@@ -180,12 +188,12 @@ function initAudio() {
 $('slider').oninput = () => { muted = false; localStorage.setItem('peagate-volume', $('slider').value); applyVol(); };
 $('mute').onclick = toggleMute;
 
-// tela cheia e picture-in-picture
+// ---------- tela cheia e janela flutuante ----------
 $('fs').onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else document.documentElement.requestFullscreen().catch(console.error);
 };
-if (document.pictureInPictureEnabled) $('pip').hidden = false;
+$('pip').hidden = !document.pictureInPictureEnabled;
 $('pip').onclick = async () => {
   try {
     if (document.pictureInPictureElement) await document.exitPictureInPicture();
@@ -193,7 +201,7 @@ $('pip').onclick = async () => {
   } catch (e) { console.error(e); }
 };
 
-// controles somem quando o mouse para; atalhos de teclado
+// ---------- controles: somem quando o mouse para; atalhos de teclado ----------
 let idleTimer = null;
 function wake() {
   document.body.classList.remove('idle');
@@ -222,25 +230,23 @@ function tryUnlockAudio() {
 document.addEventListener('pointerdown', tryUnlockAudio);
 document.addEventListener('keydown', tryUnlockAudio);
 
-function entrar() {
-  const nome = $('nome').value.trim();
-  if (!nome) { $('nome').focus(); return; }
+// ---------- entrar ----------
+function enter(name) {
   $('join').hidden = true;
   say('Conectando...');
-  audioOn = true; // clicar em "Entrar" já conta como o gesto do usuário pra liberar o áudio
-  connect(nome);
+  audioOn = true;
+  connect(name);
 }
-// se o host já tem apelido pra este IP, entra direto com ele, sem pedir nome
-fetch('/whoami').then(r => r.json()).catch(() => ({})).then(d => {
-  if (d.self || d.nickname) {
-    say('Conectando...');
-    audioOn = true;
-    connect(d.self ? 'Você' : d.nickname);
-  } else {
-    $('join').hidden = false;
-    $('nome').focus();
-  }
-});
-$('jform').onsubmit = e => { e.preventDefault(); entrar(); };
+$('jform').onsubmit = e => {
+  e.preventDefault();
+  const name = $('nome').value.trim();
+  if (name) enter(name); else $('nome').focus();
+};
 sound.onclick = () => { audioOn = true; initAudio(); };
+// quem já tem apelido na lista de amigos entra direto, sem dizer o nome
+fetch('/whoami').then(r => r.json()).catch(() => ({})).then(d => {
+  if (d.self || d.nickname) return enter(d.self ? 'Você' : d.nickname);
+  $('join').hidden = false;
+  $('nome').focus();
+});
 </script></body></html>
