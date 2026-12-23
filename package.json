@@ -4,6 +4,7 @@
   "version": "0.4.4",
   "description": "Compartilhamento de tela via Radmin VPN",
   "author": "phbr13",
+  "license": "MIT",
   "private": true,
   "main": "main.js",
   "scripts": {
