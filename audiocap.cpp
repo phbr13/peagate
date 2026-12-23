@@ -194,8 +194,10 @@ static std::vector<DWORD> ancestors(const Procs& ps, DWORD pid) {
     }
     return out;
 }
+// Qualquer programa do Discord: em versoes novas a voz da chamada sai por um processo
+// separado (discord_media.exe), e nao pelo Discord.exe
 static bool isDiscord(const std::wstring& e) {
-    return !_wcsicmp(e.c_str(), L"Discord.exe") || !_wcsicmp(e.c_str(), L"DiscordPTB.exe") || !_wcsicmp(e.c_str(), L"DiscordCanary.exe");
+    return !_wcsnicmp(e.c_str(), L"discord", 7);
 }
 
 struct Source {

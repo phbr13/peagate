@@ -22,7 +22,8 @@ const PRESETS = {
   leve: ['Leve', { qBitrate: '3000', qFps: '30', qMode: 'auto', qRes: '720' }],
   media: ['Equilibrada', { qBitrate: '6000', qFps: '30', qMode: 'auto', qRes: '1080' }],
   alta: ['Alta', { qBitrate: '10000', qFps: '30', qMode: 'auto', qRes: '0' }],
-  jogos: ['Jogos (60 fps)', { qBitrate: '20000', qFps: '60', qMode: 'motion', qRes: '1080' }]
+  jogos: ['Jogos (60 fps)', { qBitrate: '20000', qFps: '60', qMode: 'motion', qRes: '1080' }],
+  maxima: ['Máxima (60 fps)', { qBitrate: '40000', qFps: '60', qMode: 'auto', qRes: '0' }]
 };
 $('preset').append(...Object.entries(PRESETS).map(([k, [name]]) => new Option(name, k)), new Option('Personalizada...', 'custom'));
 function refreshPreset() {
@@ -96,12 +97,15 @@ function setCodec(transceiver) {
   for (const side of [RTCRtpReceiver, RTCRtpSender]) {
     const { codecs } = side.getCapabilities('video');
     if (!codecs.some(isWanted)) continue; // não suportado: deixa o padrão
-    try { return transceiver.setCodecPreferences([...codecs.filter(isWanted), ...codecs.filter(c => !isWanted(c))]); } catch {}
+    // no H.264, o perfil High (64...) dá uma imagem melhor com os mesmos Mbps
+    const isHigh = c => /profile-level-id=64/.test(c.sdpFmtpLine);
+    const wanted = codecs.filter(isWanted).sort((a, b) => isHigh(b) - isHigh(a));
+    try { return transceiver.setCodecPreferences([...wanted, ...codecs.filter(c => !isWanted(c))]); } catch {}
   }
 }
 // Ajusta a resposta do espectador antes de aplicar:
 // - Opus estéreo a 128 kbps (o padrão costuma ser mono e ~32 kbps)
-// - bitrate inicial alto no vídeo, senão o Chrome começa em ~300 kbps e demora a subir
+// - bitrate inicial alto no vídeo, senão o Chrome começa em ~300 kbps (speed.js faz o resto)
 function mungeAnswer(sdp) {
   const lines = sdp.split('\r\n');
   const addFmtp = (pt, after, extra) => {
@@ -114,7 +118,7 @@ function mungeAnswer(sdp) {
     if (!m) continue;
     const name = m[2].toLowerCase();
     if (name === 'opus') addFmtp(m[1], i, `stereo=1;sprop-stereo=1;maxaveragebitrate=${AUDIO_BITRATE}`);
-    else if (['h264', 'vp8', 'vp9', 'av1'].includes(name)) addFmtp(m[1], i, `x-google-start-bitrate=${Math.round(qp().kbps * 0.6)}`);
+    else if (['h264', 'h265', 'vp8', 'vp9', 'av1'].includes(name)) addFmtp(m[1], i, `x-google-start-bitrate=${startKbps()}`);
   }
   return lines.join('\r\n');
 }
@@ -157,7 +161,7 @@ async function onSignal({ from, data }) {
   if (data.ice) return pc.addIceCandidate(data.ice).catch(() => {});
   if (!data.sdp) return;
   try {
-    await pc.setRemoteDescription({ type: data.sdp.type, sdp: mungeAnswer(data.sdp.sdp) });
+    await applyAnswer(pc, mungeAnswer(data.sdp.sdp));
     await applyParams(pc);
   } catch (e) { if (peers.get(from) === pc) throw e; }
 }

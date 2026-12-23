@@ -110,15 +110,15 @@ try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('
       <section class="set">
         <div class="top"><h2>Vídeo</h2><button id="qReset" class="quiet sm">Voltar ao padrão</button></div>
         <label class="opt"><span>Qualidade da imagem<small>Quanto mais alta, mais bonita a imagem e mais internet ela gasta.</small></span>
-          <select id="qBitrate"><option value="3000">Leve (3 Mbps)</option><option value="6000">Boa (6 Mbps)</option><option value="10000">Alta (10 Mbps)</option><option value="20000">Máxima (20 Mbps)</option></select></label>
+          <select id="qBitrate"><option value="3000">Leve (3 Mbps)</option><option value="6000">Boa (6 Mbps)</option><option value="10000">Alta (10 Mbps)</option><option value="20000">Muito alta (20 Mbps)</option><option value="40000">Máxima (40 Mbps)</option></select></label>
         <label class="opt"><span>Quadros por segundo<small>Com 60, jogos e vídeos ficam mais fluidos para quem assiste.</small></span>
-          <select id="qFps"><option value="30">30 fps</option><option value="60">60 fps</option></select></label>
+          <select id="qFps"><option value="30">30 fps</option><option value="60">60 fps</option><option value="120">120 fps</option></select></label>
         <label class="opt"><span>Resolução máxima<small>Se a transmissão estiver travando, experimente diminuir aqui.</small></span>
           <select id="qRes"><option value="0">Original</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option></select></label>
         <label class="opt"><span>Se a internet ficar lenta<small>O que o Peagate deve preservar quando a conexão piorar.</small></span>
           <select id="qMode"><option value="auto">Equilibrar</option><option value="detail">Imagem nítida</option><option value="motion">Movimento suave</option></select></label>
         <label class="opt"><span>Formato do vídeo<small>Se alguém não conseguir ver a sua tela, experimente trocar.</small></span>
-          <select id="qCodec"><option value="H264">H.264 (recomendado)</option><option value="VP9">VP9</option><option value="AV1">AV1</option><option value="VP8">VP8</option><option value="auto">Automático</option></select></label>
+          <select id="qCodec"><option value="H264">H.264 (recomendado)</option><option value="H265">H.265</option><option value="VP9">VP9</option><option value="AV1">AV1</option><option value="VP8">VP8</option><option value="auto">Automático</option></select></label>
       </section>
       <section class="set">
         <div class="top"><h2>Som</h2></div>
@@ -160,6 +160,7 @@ try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('
 <script src="/js/sounds.js"></script>
 <script src="/js/tabs.js"></script>
 <script src="/js/video.js"></script>
+<script src="/js/speed.js"></script>
 <script src="/js/viewers.js"></script>
 <script src="/js/audio.js"></script>
 <script src="/js/stream.js"></script>

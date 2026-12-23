@@ -22,7 +22,7 @@ Sabe aquela partida que todo mundo precisava ter visto? O filme que só tem gra�
 - **O portão é seu.** Deixe entrar qualquer um com o link ou só os amigos que você escolher.
 - **Todo mundo no ar.** Veja quais amigos estão transmitindo e entre na tela deles com um clique.
 - **Feito para assistir em chamada.** O áudio do Discord fica de fora, então ninguém ouve a própria voz de volta.
-- **Bonito de ver.** Até 60 quadros por segundo e 20 Mbps, para o jogo parecer jogo.
+- **Bonito de ver.** Até 120 quadros por segundo e 40 Mbps, para o jogo parecer jogo.
 - **Só entre vocês.** Sem conta, sem anúncio e sem a sua tela passar por um servidor do Peagate.
 
 E é gratuito.
@@ -181,7 +181,7 @@ flowchart LR
   P <-- página e sinalização<br>HTTP e WebSocket --> N
 ```
 
-- **Transmissão.** Vai de um PC para o outro por WebRTC, pela rede do Radmin VPN, sem servidor do Peagate no meio. Cada pessoa que assiste tem a própria conexão, então o envio cresce com o público. O formato pode ser H.264, VP9, AV1 ou VP8.
+- **Transmissão.** Vai de um PC para o outro por WebRTC, pela rede do Radmin VPN, sem servidor do Peagate no meio. Cada pessoa que assiste tem a própria conexão, então o envio cresce com o público. O formato pode ser H.264, H.265, VP9, AV1 ou VP8. Ao começar, o Peagate mede a internet com rajadas curtas para chegar logo na qualidade escolhida.
 - **Áudio.** O `audiocap.exe` usa a captura por processo do Windows (WASAPI) para pegar o som do PC sem o Discord e sem o próprio Peagate.
 - **Página de quem assiste.** O Peagate abre um servidor local na porta 8080, ou na próxima livre. Ele entrega a página e combina a conexão. O link leva um código que muda a cada abertura.
 - **Amigos no ar.** Enquanto está aberto, o Peagate manda um aviso por UDP, na porta 45899, só para os IPs da sua lista de amigos.
