@@ -40,7 +40,7 @@ function parse(raw) {
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.ogg': 'audio/ogg' };
 const filesIn = (dir, url) => fs.readdirSync(path.join(ROOT, dir)).map(f => [`${url}/${f}`, `${dir}/${f}`]);
 const PUBLIC_FILES = new Map([['/', 'ui/viewer.html'], ['/logo.png', 'logo.png'], ['/icon.ico', 'icon.ico']]);
-const APP_FILES = new Map([['/host.html', 'ui/host.html'], ['/host.css', 'ui/host.css'], ...filesIn('ui/js', '/js'), ...filesIn('sounds', '/sounds')]);
+const APP_FILES = new Map([['/host.html', 'ui/host.html'], ['/host.css', 'ui/host.css'], ...filesIn('ui/js', '/js'), ...filesIn('sounds', '/sounds'), ...filesIn('docs', '/docs')]);
 
 // ---- pedidos da janela do app ----
 function changeWhitelist(w) {

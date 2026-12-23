@@ -42,7 +42,7 @@ input[type=text]::placeholder{color:var(--stone)}
 select{width:100%;height:40px;padding:0 34px 0 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;text-overflow:ellipsis;appearance:none;
   background:var(--raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23b0b0b0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center}
 select:hover{border-color:var(--stone)}
-:is(button,select,input,summary):focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+:is(button,select,input,summary,a):focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 input[type=checkbox],input[type=radio]{accent-color:var(--amber);width:17px;height:17px;margin:0;flex:none;cursor:pointer}
 input.switch{appearance:none;width:42px;height:24px;border-radius:99px;background:var(--line);position:relative;transition:background .15s}
 input.switch::after{content:"";position:absolute;inset:3px auto 3px 3px;width:18px;border-radius:50%;background:var(--text);transition:transform .15s}
@@ -154,6 +154,28 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .themes :checked~.mini{box-shadow:0 0 0 3px var(--amber)}
 .themes :focus-visible~.mini{outline:2px solid var(--amber);outline-offset:5px}
 .themes label:has(:checked){color:var(--text);font-weight:600}
+
+/* ---- guia ---- */
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:28px}
+.toc a{padding:6px 12px;border:1px solid var(--line);border-radius:8px;color:var(--text);font-size:13.5px;text-decoration:none}
+.toc a:hover{border-color:var(--amber)}
+.guide section{display:flex;flex-direction:column;gap:12px}
+.guide h2{font:700 23px/1.2 var(--title)}
+.guide h3{margin:16px 0 0;font-size:16px;font-weight:600}
+.guide img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:10px;align-self:flex-start}
+.guide section+section{margin-top:34px;padding-top:28px;border-top:1px solid var(--line)}
+.guide :is(ol,ul){display:flex;flex-direction:column;gap:8px;padding-left:22px}
+.guide ol{margin:0}
+.guide ul{list-style:disc}
+.guide li::marker{color:var(--amber)}
+.guide b{font-weight:600}
+.guide dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;align-items:center;margin:0}
+.guide dd{margin:0}
+.guide kbd{display:inline-block;min-width:30px;padding:2px 8px;border:1px solid var(--line);border-radius:6px;background:var(--raised);font:600 13.5px/1.5 var(--ui);text-align:center}
+.guide details{border-radius:8px;background:var(--panel)}
+.guide summary{padding:11px 14px;border-radius:8px;cursor:pointer;font-weight:600}
+.guide summary:hover{background:var(--raised)}
+.guide details p{padding:4px 14px 14px;color:var(--muted)}
 
 /* ---- tela do amigo ---- */
 .screens{flex:1;position:relative;background:#000}

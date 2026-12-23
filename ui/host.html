@@ -15,7 +15,7 @@ try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('
     <p>O Peagate usa o Radmin VPN, um programa gratuito, para conectar você aos seus amigos.</p>
     <ol><li>Instale e abra o Radmin VPN.</li><li>Entre na mesma rede que os seus amigos.</li><li>Volte aqui. O Peagate abre sozinho.</li></ol>
   </div>
-  <div><button id="getRadmin" class="primary" hidden>Baixar o Radmin VPN</button></div>
+  <div><button id="getRadmin" class="primary" hidden>Baixar o Radmin VPN</button> <button id="gateGuide" hidden>Ver o passo a passo</button></div>
 </div></div>
 
 <div id="app" class="app">
@@ -27,6 +27,7 @@ try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('
     <div id="watching" hidden><p class="hint">Telas abertas</p><div id="screenTabs"></div></div>
     <div class="foot">
       <div id="onair" hidden><strong><i class="dot"></i><span id="onairTxt"></span></strong><button id="onairStop" class="sm danger">Parar transmissão</button></div>
+      <button class="tab-btn" data-tab="guide"><svg class="i" viewBox="0 0 24 24"><path d="M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14"/></svg>Guia</button>
       <button id="version" class="version quiet" disabled></button>
     </div>
   </nav>
@@ -134,6 +135,129 @@ try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('
       <section class="set">
         <div class="top"><h2>Prévia</h2></div>
         <label class="opt"><span>Mostrar a prévia da minha tela<small>É a imagem que aparece em Transmitir. Se o PC estiver pesado, pode desligar.</small></span><input class="switch" type="checkbox" data-pref="preview"></label>
+      </section>
+    </div>
+    <!-- Guia: mudou algo que a pessoa vê ou usa no Peagate? Atualize aqui também, na mesma versão. -->
+    <div class="page narrow tabpane guide" data-tab="guide" hidden>
+      <h1>Guia</h1>
+      <nav class="toc" aria-label="Partes do guia">
+        <a href="#g-radmin">1. Prepare o Radmin VPN</a>
+        <a href="#g-share">2. Transmita a sua tela</a>
+        <a href="#g-watch">3. Assista à tela de um amigo</a>
+        <a href="#g-who">Quem pode entrar</a>
+        <a href="#g-quality">Qualidade e som</a>
+        <a href="#g-help">Problemas comuns</a>
+        <a href="#g-update">Atualizações</a>
+      </nav>
+
+      <section id="g-radmin">
+        <h2>1. Prepare o Radmin VPN</h2>
+        <p>O Radmin VPN é gratuito e coloca o seu PC e os dos seus amigos em uma mesma rede particular. É por ela que o Peagate envia a sua tela. <b>Quem transmite e quem assiste precisam dele</b>, e só é preciso preparar uma vez.</p>
+
+        <h3>Todos: instalar e ligar</h3>
+        <p>Se você ainda não tem, baixe no site oficial, instale e abra.</p>
+        <div><button id="guideRadmin" class="primary">Baixar o Radmin VPN</button></div>
+        <img src="/docs/radmin-ligado.png" width="756" height="297" loading="lazy" alt="Janela do Radmin VPN com o botão de ligar e o IP marcados">
+        <ol>
+          <li>Este botão precisa estar em <b>ON</b>. Se não estiver, clique nele.</li>
+          <li>Este é o seu IP no Radmin VPN. Ele sempre começa com 26.</li>
+        </ol>
+
+        <h3>O menu Rede</h3>
+        <img src="/docs/radmin-menu.png" width="753" height="411" loading="lazy" alt="Menu Rede do Radmin VPN aberto, com Criar rede e Conectar à rede marcados">
+        <ol>
+          <li>Clique em <b>Rede</b>.</li>
+          <li>Quem vai criar a rede clica em <b>Criar rede</b>. Basta uma pessoa do grupo.</li>
+          <li>Os outros clicam em <b>Conectar à rede</b>.</li>
+        </ol>
+
+        <h3>Quem cria a rede</h3>
+        <img src="/docs/radmin-criar.png" width="806" height="356" loading="lazy" alt="Janela Criar rede, com os campos e o botão Criar marcados">
+        <ol>
+          <li>Invente um nome e uma senha, e repita a senha.</li>
+          <li>Clique em <b>Criar</b>.</li>
+        </ol>
+        <p>Depois, mande o nome e a senha para os seus amigos.</p>
+
+        <h3>Quem entra na rede</h3>
+        <img src="/docs/radmin-entrar.png" width="804" height="401" loading="lazy" alt="Janela Entrar na rede, com a aba Rede privada, os campos e o botão Entrar marcados">
+        <ol>
+          <li>Deixe em <b>Rede privada</b>. A "Rede de jogos" pode bloquear o Peagate.</li>
+          <li>Digite o nome e a senha que você recebeu.</li>
+          <li>Clique em <b>Entrar</b>.</li>
+        </ol>
+        <p>Pronto: os amigos aparecem na lista do Radmin VPN.</p>
+      </section>
+
+      <section id="g-share">
+        <h2>2. Transmita a sua tela</h2>
+        <img src="/docs/passo-transmitir.png" width="1740" height="840" loading="lazy" alt="Tela Transmitir, com a escolha da tela, o botão de começar e o botão de copiar o link marcados">
+        <ol>
+          <li>Escolha a tela ou a janela que quer mostrar.</li>
+          <li>Clique em <b>Começar a transmitir</b>.</li>
+          <li>Copie o link e mande para os seus amigos. Eles assistem pelo navegador, sem instalar o Peagate.</li>
+        </ol>
+        <p class="hint">O link muda toda vez que você abre o Peagate. Se fechar o programa, mande o link novo.</p>
+      </section>
+
+      <section id="g-watch">
+        <h2>3. Assista à tela de um amigo</h2>
+        <h3>Pelo Peagate, sem precisar de link</h3>
+        <img src="/docs/passo-amigos.png" width="1740" height="840" loading="lazy" alt="Tela Amigos, com os botões Copiar, Adicionar e Assistir marcados">
+        <ol>
+          <li>Copie o seu IP e mande para o seu amigo.</li>
+          <li>Cole o IP dele e clique em <b>Adicionar</b>. Ele precisa fazer o mesmo com o seu, porque só funciona quando os dois se adicionam.</li>
+          <li>Quando ele estiver transmitindo, clique em <b>Assistir</b>.</li>
+        </ol>
+
+        <h3>Pelo link</h3>
+        <p>Com o Radmin VPN ligado, abra no navegador o link que você recebeu.</p>
+        <img src="/docs/passo-entrar.png" width="1350" height="720" loading="lazy" alt="Página de quem assiste, com o campo de nome e o botão Entrar marcados">
+        <ol>
+          <li>Diga o seu nome.</li>
+          <li>Clique em <b>Entrar</b>.</li>
+        </ol>
+
+        <h3>Atalhos enquanto assiste</h3>
+        <dl>
+          <dt><kbd>F</kbd></dt><dd>Tela cheia. Dois cliques no vídeo fazem o mesmo.</dd>
+          <dt><kbd>M</kbd></dt><dd>Silenciar</dd>
+          <dt><kbd>P</kbd></dt><dd>Janela flutuante</dd>
+        </dl>
+      </section>
+
+      <section id="g-who">
+        <h2>Quem pode entrar</h2>
+        <p>Em <b>Transmitir</b>, você controla quem assiste:</p>
+        <ul>
+          <li><b>Só quem eu escolher</b> deixa entrar apenas os amigos que você marcar na lista.</li>
+          <li><b>Tirar</b> remove a pessoa, mas ela pode voltar pelo link.</li>
+          <li><b>Bloquear</b> impede a pessoa de voltar até você fechar o Peagate. Para desfazer antes, vá em <b>Amigos</b>.</li>
+        </ul>
+      </section>
+
+      <section id="g-quality">
+        <h2>Qualidade e som</h2>
+        <ul>
+          <li>Em <b>Qualidade</b>, use <b>Leve</b> ou <b>Equilibrada</b> se a internet for lenta e <b>Jogos</b> para movimentos mais suaves. Os ajustes finos ficam em <b>Configurações</b>.</li>
+          <li><b>Som do PC</b> envia o som do jogo, do filme ou da música. O áudio do Discord fica de fora, a não ser que você ligue essa opção em <b>Configurações</b>.</li>
+        </ul>
+      </section>
+
+      <section id="g-help">
+        <h2>Problemas comuns</h2>
+        <details><summary>O Peagate fica pedindo para conectar o Radmin VPN</summary><p>Abra o Radmin VPN e confira se ele está ligado. O Peagate continua sozinho.</p></details>
+        <details><summary>O link não abre para o meu amigo</summary><p>Confira se ele está com o Radmin VPN ligado, na mesma rede que você, e se o link é o mais recente. Vocês precisam estar em uma <b>Rede privada</b>.</p></details>
+        <details><summary>Aparece "Falta essa pessoa adicionar você também"</summary><p>O seu amigo precisa adicionar o seu IP no Peagate dele e estar com o programa aberto.</p></details>
+        <details><summary>A transmissão está travando</summary><p>Em <b>Qualidade</b>, escolha <b>Equilibrada</b> ou <b>Leve</b>. Cada pessoa que assiste usa mais um pouco da sua internet.</p></details>
+        <details><summary>Meu amigo não vê a imagem</summary><p>Em <b>Configurações</b>, troque o <b>Formato do vídeo</b>.</p></details>
+        <details><summary>Meu amigo não ouve o som</summary><p>Confira se <b>Som do PC</b> está ligado. Se estiver, peça para ele clicar em <b>Ativar som</b> ou em qualquer lugar da página.</p></details>
+        <details><summary>Quem está na chamada ouve a própria voz</summary><p>Em <b>Configurações</b>, deixe desligado <b>Compartilhar o áudio do Discord</b>.</p></details>
+      </section>
+
+      <section id="g-update">
+        <h2>Atualizações</h2>
+        <p>O Peagate avisa quando sai uma versão nova, e você decide se quer atualizar. Seus amigos e configurações continuam salvos. Para procurar na hora, clique na versão, logo abaixo do botão <b>Guia</b>.</p>
       </section>
     </div>
   </main>

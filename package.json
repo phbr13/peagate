@@ -20,6 +20,8 @@
       "src/**",
       "ui/**",
       "sounds/*.ogg",
+      "docs/passo-*.png",
+      "docs/radmin-*.png",
       "logo.png",
       "icon.ico",
       "audiocap.exe"

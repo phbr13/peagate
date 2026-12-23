@@ -15,6 +15,7 @@ function switchTab(name) {
   show('screens', isScreen);
   document.querySelectorAll('.tabpane').forEach(s => { s.hidden = s.dataset.tab !== name; });
   document.querySelectorAll('.screenframe').forEach(f => { f.hidden = f.dataset.tab !== name; });
+  showGate();
   showPreview();
   refreshOnAir();
   if (name === 'share') { refreshStill(); pollStats(); }
