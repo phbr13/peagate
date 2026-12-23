@@ -1,0 +1,72 @@
+{
+  "name": "peagate",
+  "productName": "Peagate",
+  "version": "0.3.0",
+  "description": "Compartilhamento de tela via Radmin VPN",
+  "author": "phbr13",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "build": {
+    "appId": "com.phbr13.peagate",
+    "productName": "Peagate",
+    "files": [
+      "main.js",
+      "updater.js",
+      "host.html",
+      "viewer.html",
+      "logo.png",
+      "icon.ico",
+      "audiocap.exe"
+    ],
+    "asarUnpack": [
+      "audiocap.exe"
+    ],
+    "electronLanguages": [
+      "pt-BR",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Peagate-Setup.${ext}",
+      "include": "build/installer.nsh",
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "language": "1046",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "phbr13",
+        "repo": "peagate",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^26.18.0"
+  }
+}

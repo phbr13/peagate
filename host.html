@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Peagate</title>
+<link rel="icon" href="/logo.png">
+<style>
+:root{--panel:#141413;--line:#2e2e2b;--stone:#6b6a63;--text:#ebe7dd;--muted:#8d8a80;--amber:#f2b233;--amber-hi:#ffc857;--danger:#d0674f;--green:#3ecf5e}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{height:100%;margin:0}
+body{display:flex;background:#000;color:var(--text);font-family:"Segoe UI",system-ui,sans-serif;line-height:1.45}
+h2{font-size:16px;margin:0 0 12px;font-weight:600}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+input[type=text]{flex:1;min-width:160px;padding:10px 12px;background:#0b0b0a;border:1px solid var(--line);color:var(--text);border-radius:8px;font-size:14px}
+button{padding:10px 16px;border:1px solid transparent;border-radius:8px;font:600 14px "Segoe UI",system-ui,sans-serif;cursor:pointer}
+button.primary{background:var(--amber);color:#1c1405}
+button.primary:hover{background:var(--amber-hi)}
+button.ghost{background:transparent;border-color:var(--line);color:var(--text)}
+button.ghost:hover{border-color:var(--stone)}
+button.danger{color:var(--danger);border-color:#5a3329}
+button.danger:hover{background:var(--danger);border-color:var(--danger);color:#fff}
+button.ok{background:#8a8f3a;color:#fff}
+button.sm{padding:6px 12px;font-size:13px}
+button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}
+label input{accent-color:var(--amber)}
+#state{display:flex;align-items:center;gap:10px;margin-top:14px;color:var(--muted)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--stone);flex:none}
+.live .dot{background:var(--amber);box-shadow:0 0 10px var(--amber)}
+.live #status{color:var(--text)}
+@media (prefers-reduced-motion:no-preference){.live .dot{animation:pulse 1.8s ease-in-out infinite}}
+@keyframes pulse{50%{opacity:.4}}
+#warn{background:#2a2110;border:1px solid #5a4514;color:var(--amber-hi);padding:10px 14px;border-radius:8px;margin:0 0 16px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
+ul{list-style:none;padding:0;margin:0}
+#list:empty::before{content:"Ninguém entrou ainda. Envie o link para seus amigos.";color:var(--muted)}
+#friendList:empty::before{content:"Nenhum amigo adicionado ainda.";color:var(--muted)}
+li{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px;background:#0b0b0a}
+.who{flex:1;display:flex;flex-direction:column;min-width:0}
+.who small{color:var(--muted)}
+.badge{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:2px 10px}
+.badge.on{color:var(--amber);border-color:#5a4514}
+.nickbtn{opacity:0;transition:opacity .15s}
+li:hover .nickbtn{opacity:1}
+
+#gate{position:fixed;inset:0;background:#0b0b0a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;z-index:10}
+#gate img{width:96px;height:96px;opacity:.9}
+#gate h2{font-family:"Palatino Linotype",Palatino,Georgia,serif;font-size:26px}
+#gate p{color:var(--muted);max-width:360px;margin:0}
+
+.app{display:flex;width:100%;height:100%;visibility:hidden}
+.app.ready{visibility:visible}
+.sidebar{width:220px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:20px 14px;gap:6px}
+.sidebar .brand{display:flex;align-items:center;gap:12px;margin-bottom:26px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.sidebar .brand img{width:60px;height:60px;display:block}
+.sidebar .brand h1{font-family:"Palatino Linotype",Palatino,Georgia,serif;font-size:25px;margin:0}
+.tab-btn{display:flex;align-items:center;gap:8px;text-align:left;background:transparent;border:1px solid transparent;color:var(--muted);padding:10px 12px;border-radius:8px;cursor:pointer;font:600 14px "Segoe UI",system-ui,sans-serif}
+.tab-btn:hover{background:#1c1c19}
+.tab-btn.active{background:#1c1c19;color:var(--text);border-color:var(--line)}
+.tab-dot{width:8px;height:8px;border-radius:50%;margin-left:auto;flex:none}
+.tab-dot.red{background:var(--danger)}
+.tab-dot.yellow{background:var(--amber)}
+@media (prefers-reduced-motion:no-preference){.tab-dot.pulse{animation:pulse 1.8s ease-in-out infinite}}
+.statuswrap{display:flex;align-items:center;gap:6px}
+.status{font-size:12px;border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--muted)}
+.status.on{color:var(--amber);border-color:#5a4514}
+.eyebtn{padding:6px 8px;line-height:1;color:var(--muted);opacity:.6;transition:opacity .15s,color .15s}
+.eyebtn:hover{opacity:1;color:var(--text)}
+.eyebtn svg{display:block;width:16px;height:16px}
+.toast-self{margin:10px 0 0;background:#241413;border:1px solid #4a2320;color:#d99189;padding:10px 14px;border-radius:8px;font-size:14px;font-weight:600;animation:toastin .18s ease}
+@keyframes toastin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+.content{flex:1;overflow-y:auto;padding:28px 32px}
+.content>section:first-of-type,.pagewrap{max-width:720px}
+.pagewrap{max-width:720px}
+.pagehead{font-family:"Palatino Linotype",Palatino,Georgia,serif;font-size:28px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px}
+.screentabs{display:flex;flex-direction:column;gap:6px}
+.tabrow{display:flex;gap:4px;align-items:stretch}
+.tabrow .tab-btn{flex:1;min-width:0}
+.tab-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab-close{padding:0 10px;background:transparent;border:1px solid transparent;color:var(--muted);border-radius:8px;font-size:18px;line-height:1}
+.tab-close:hover{background:#1c1c19;color:var(--text)}
+.screens{flex:1;min-width:0;position:relative;background:#000}
+.screenframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.opt{flex-direction:column;align-items:stretch;gap:6px;font-size:13px}
+select{padding:9px 10px;background:#0b0b0a;border:1px solid var(--line);color:var(--text);border-radius:8px;font:14px "Segoe UI",system-ui,sans-serif}
+select:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+#pickSource{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hint{color:var(--muted);font-size:13px;margin:10px 0 0}
+.stats{display:block;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.stats.warn{color:var(--amber)}
+#picker{position:fixed;inset:0;background:#000c;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px}
+#picker .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(860px,100%);max-height:100%;display:flex;flex-direction:column;gap:14px}
+#picker .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;overflow-y:auto}
+.src{display:flex;flex-direction:column;gap:6px;padding:8px;background:#0b0b0a;border:1px solid var(--line);border-radius:8px;color:var(--text);font-weight:400;text-align:left}
+.src:hover{border-color:var(--amber)}
+.src img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#000;border-radius:4px}
+.src span{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#update{position:fixed;right:20px;bottom:20px;z-index:15;width:340px;max-width:calc(100% - 40px);background:var(--panel);border:1px solid #5a4514;border-radius:12px;padding:16px;box-shadow:0 8px 30px #000a}
+#update p{margin:4px 0 12px;color:var(--muted);font-size:14px}
+#update progress{width:100%;accent-color:var(--amber)}
+.version{margin-top:auto;background:transparent;border:0;padding:8px 12px;text-align:left;color:var(--muted);font-weight:400;font-size:12px}
+button.version:enabled:hover{color:var(--text)}
+button:disabled{cursor:default}
+</style></head><body>
+
+<div id="gate">
+  <img src="/logo.png" alt="">
+  <h2>Peagate</h2>
+  <p id="gatetxt">Procurando o Radmin VPN...</p>
+  <button id="getRadmin" class="ghost" hidden>Baixar o Radmin VPN (grátis)</button>
+</div>
+
+<div id="app" class="app">
+  <aside class="sidebar">
+    <div class="brand"><img src="/logo.png" alt=""><h1>Peagate</h1></div>
+    <button class="tab-btn active" data-tab="share">Compartilhar<span id="shareDot" class="tab-dot red pulse" hidden></span></button>
+    <button class="tab-btn" data-tab="friends">Amigos<span id="friendsDot" class="tab-dot yellow" hidden></span></button>
+    <div id="screenTabs" class="screentabs"></div>
+    <button id="version" class="version" disabled></button>
+  </aside>
+
+  <div class="content">
+    <div class="pagewrap tabpane" data-tab="share">
+      <h1 class="pagehead">Compartilhar</h1>
+      <p class="sub">Compartilhe sua tela com quem você deixar entrar.</p>
+
+      <p id="warn" hidden>O Radmin VPN não foi encontrado (IP 26.x.x.x). Abra o Radmin, conecte na rede e reinicie o app.</p>
+
+      <section id="linkSection" hidden>
+        <h2>Link de convite</h2>
+        <div class="row"><input id="link" type="text" readonly><button id="copy" class="ghost">Copiar link</button></div>
+      </section>
+      <p id="linkHint" class="row" style="color:var(--muted);margin:-4px 0 16px">O link aparece aqui assim que você iniciar a transmissão.</p>
+
+      <section>
+        <h2>Transmissão</h2>
+        <div class="row">
+          <button id="start" class="primary">Iniciar transmissão</button>
+          <label><input id="audio" type="checkbox" checked> Enviar áudio (sem o Discord)</label>
+        </div>
+        <div id="state"><i class="dot"></i><span id="status">Transmissão parada.</span></div>
+      </section>
+
+      <section>
+        <h2>Qualidade</h2>
+        <div class="opts">
+          <label class="opt">O que transmitir<button id="pickSource" class="ghost">Monitor principal</button></label>
+          <label class="opt">Qualidade
+            <select id="qBitrate">
+              <option value="3000">Leve (3 Mbps)</option>
+              <option value="6000">Boa (6 Mbps)</option>
+              <option value="10000">Alta (10 Mbps)</option>
+              <option value="20000">Máxima (20 Mbps)</option>
+            </select></label>
+          <label class="opt">Quadros por segundo
+            <select id="qFps"><option value="30">30 fps</option><option value="60">60 fps</option></select></label>
+          <label class="opt">Prioridade
+            <select id="qMode">
+              <option value="auto">Automático</option>
+              <option value="detail">Nitidez (texto, jogos parados)</option>
+              <option value="motion">Fluidez (jogos, vídeos)</option>
+            </select></label>
+          <label class="opt">Resolução máxima
+            <select id="qRes"><option value="0">Original</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="720">720p</option></select></label>
+          <label class="opt">Codec
+            <select id="qCodec">
+              <option value="H264">H.264 (placa de vídeo)</option>
+              <option value="VP9">VP9</option>
+              <option value="AV1">AV1</option>
+              <option value="VP8">VP8</option>
+              <option value="auto">Automático</option>
+            </select></label>
+        </div>
+        <p class="hint">As mudanças valem na hora. Trocar o codec reconecta quem está assistindo.</p>
+      </section>
+
+      <section>
+        <h2>Espectadores</h2>
+        <ul id="list"></ul>
+      </section>
+    </div>
+
+    <div class="pagewrap tabpane" data-tab="friends" hidden>
+      <h1 class="pagehead">Amigos</h1>
+      <p class="sub">Guarde o IP dos seus amigos para não precisar pedir de novo.</p>
+
+      <section>
+        <h2>Sua lista</h2>
+        <ul id="friendList"></ul>
+      </section>
+
+      <section>
+        <h2>Adicionar amigo</h2>
+        <div class="row"><input id="newFriendIp" type="text" placeholder="IP do amigo (26.x.x.x)"><button id="addFriend" class="primary">Adicionar amigo</button></div>
+        <p id="selfWarn" class="toast-self" hidden>Esse é você mesmo, que solitário</p>
+      </section>
+
+      <section>
+        <h2>Seu IP na rede Radmin</h2>
+        <div class="row"><input id="ownip" type="text" readonly><button id="copyip" class="ghost">Copiar</button></div>
+      </section>
+    </div>
+
+      </div>
+
+  <div id="screens" class="screens" hidden></div>
+</div>
+
+<div id="update" role="status" hidden>
+  <strong id="upTitle"></strong>
+  <p id="upText"></p>
+  <progress id="upBar" max="100" value="0" hidden></progress>
+  <div id="upBtns" class="row"><button id="upYes" class="primary sm">Atualizar agora</button><button id="upNo" class="ghost sm">Agora não</button></div>
+</div>
+
+<div id="picker" hidden>
+  <div class="box">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">O que você quer transmitir?</h2><button id="pickClose" class="ghost sm">Cancelar</button></div>
+    <div id="pickGrid" class="grid"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const peers = new Map(), rows = new Map(), accepted = new Set();
+let ws, stream = null;
+let friendsMap = {};
+
+const say = (t, live) => { $('status').textContent = t; $('state').classList.toggle('live', !!live); };
+window.onerror = m => say('Erro: ' + m);
+window.onunhandledrejection = e => say('Erro: ' + (e.reason && e.reason.message || e.reason));
+
+// ---------- abas ----------
+document.querySelectorAll('.tab-btn').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.tabpane').forEach(s => s.hidden = s.dataset.tab !== name);
+  // abas "Tela de ..." mostram o iframe do amigo no lugar do conteúdo normal
+  const isScreen = name.startsWith('screen:');
+  document.querySelector('.content').hidden = isScreen;
+  $('screens').hidden = !isScreen;
+  document.querySelectorAll('.screenframe').forEach(f => f.hidden = f.dataset.tab !== name);
+}
+
+// ---------- abas "Tela de <apelido>" (tela do amigo dentro do app) ----------
+const screenTabs = new Map(); // ip -> { key, lbl, frame, link }
+const screenLabel = ip => 'Tela de ' + (friendsMap[ip] || ip);
+function refreshScreenLabels() { screenTabs.forEach((s, ip) => { s.lbl.textContent = screenLabel(ip); }); }
+
+function openScreen(ip, link) {
+  let s = screenTabs.get(ip);
+  if (!s) {
+    const key = 'screen:' + ip;
+    const row = document.createElement('div'); row.className = 'tabrow';
+    const tb = document.createElement('button'); tb.className = 'tab-btn'; tb.dataset.tab = key;
+    const lbl = document.createElement('span'); lbl.className = 'tab-label'; lbl.textContent = screenLabel(ip);
+    tb.append(lbl);
+    tb.onclick = () => switchTab(key);
+    const x = document.createElement('button'); x.className = 'tab-close'; x.title = 'Fechar tela'; x.textContent = '×';
+    x.onclick = () => closeScreen(ip);
+    row.append(tb, x);
+    $('screenTabs').append(row);
+
+    const frame = document.createElement('iframe');
+    frame.className = 'screenframe'; frame.dataset.tab = key; frame.hidden = true;
+    frame.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture');
+    frame.setAttribute('allowfullscreen', '');
+    frame.src = link;
+    $('screens').append(frame);
+
+    s = { key, row, lbl, frame, link };
+    screenTabs.set(ip, s);
+  } else if (s.link !== link) {
+    s.link = link;
+    s.frame.src = link;
+  }
+  switchTab(s.key);
+}
+
+function closeScreen(ip) {
+  const s = screenTabs.get(ip);
+  if (!s) return;
+  const wasActive = s.row.querySelector('.tab-btn').classList.contains('active');
+  s.frame.remove();
+  s.row.remove();
+  screenTabs.delete(ip);
+  if (wasActive) switchTab('friends');
+}
+
+// ---------- radmin / tela de bloqueio ----------
+let radminOk = false, gateStarted = false;
+async function checkRadmin() {
+  try {
+    const i = await fetch('/host-info').then(r => r.json());
+    $('link').value = i.link;
+    $('warn').hidden = i.radmin;
+    radminOk = i.radmin;
+  } catch { radminOk = false; }
+  if (radminOk) {
+    $('gate').hidden = true;
+    $('app').classList.add('ready');
+  } else {
+    $('gate').hidden = false;
+    $('gatetxt').textContent = 'Radmin VPN não encontrado. Abra o Radmin, conecte na rede e aguarde...';
+    $('getRadmin').hidden = false;
+    $('app').classList.remove('ready');
+    if (stream) stopStream();
+  }
+  if (!gateStarted) { gateStarted = true; connect(); }
+}
+checkRadmin();
+setInterval(checkRadmin, 3000);
+
+$('getRadmin').onclick = () => window.open('https://www.radmin-vpn.com/');
+
+$('copy').onclick = async () => {
+  const b = $('copy');
+  try { await navigator.clipboard.writeText($('link').value); }
+  catch { $('link').select(); document.execCommand('copy'); }
+  b.textContent = 'Copiado!'; b.className = 'ok';
+  setTimeout(() => { b.textContent = 'Copiar link'; b.className = 'ghost'; }, 1800);
+};
+
+const tx = o => ws.send(JSON.stringify(o));
+const btn = (t, f, c) => { const b = document.createElement('button'); b.textContent = t; b.className = c || ''; b.onclick = f; return b; };
+const EYE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>';
+const eyeBtn = f => { const b = document.createElement('button'); b.className = 'ghost sm eyebtn'; b.title = 'Ver tela'; b.innerHTML = EYE_SVG; b.onclick = f; return b; };
+
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws?role=host`);
+  ws.binaryType = 'arraybuffer';
+  ws.onmessage = async e => {
+    if (typeof e.data !== 'string') {
+      if (audioNode) audioNode.port.postMessage(e.data, [e.data]);
+      return;
+    }
+    const m = JSON.parse(e.data);
+    if (m.type === 'viewer-join') addRow(m);
+    if (m.type === 'viewer-left') removeViewer(m.id);
+    if (m.type === 'audio-info') onAudioInfo(m.text);
+    if (m.type === 'signal') {
+      const p = peers.get(m.from);
+      if (!p) return;
+      if (m.data.sdp) {
+        await p.setRemoteDescription({ type: m.data.sdp.type, sdp: mungeAnswer(m.data.sdp.sdp) });
+        applyParams(p);
+      }
+      else if (m.data.ice) await p.addIceCandidate(m.data.ice).catch(() => {});
+    }
+  };
+}
+
+function addRow(m) {
+  const li = document.createElement('li');
+  const who = document.createElement('div'); who.className = 'who';
+  const nm = document.createElement('strong'); nm.textContent = m.name;
+  const ipEl = document.createElement('small'); ipEl.textContent = m.ip;
+  const st = document.createElement('small'); st.className = 'stats';
+  who.append(nm, ipEl, st);
+  const badge = document.createElement('span'); badge.className = 'badge on';
+  badge.textContent = stream ? 'Assistindo' : 'Aguardando transmissão';
+  li.append(who, badge,
+    btn('Expulsar', () => tx({ type: 'kick', id: m.id, ban: false }), 'ghost danger sm'),
+    btn('Bloquear', () => tx({ type: 'kick', id: m.id, ban: true }), 'ghost danger sm'));
+  $('list').append(li);
+  rows.set(m.id, { li, ip: m.ip });
+  accepted.add(m.id);
+  if (stream) startPeer(m.id);
+}
+
+function removeViewer(id) {
+  if (peers.get(id)) peers.get(id).close();
+  peers.delete(id); accepted.delete(id); lastStats.delete(id);
+  const r = rows.get(id);
+  if (r) r.li.remove();
+  rows.delete(id);
+}
+
+// ---------- qualidade (bitrate, fps, prioridade, resolução, codec) ----------
+const Q_IDS = ['qBitrate', 'qFps', 'qMode', 'qRes', 'qCodec'];
+const Q_DEFAULT = { qBitrate: '10000', qFps: '30', qMode: 'auto', qRes: '0', qCodec: 'H264' };
+const AUDIO_BITRATE = 128000;
+try {
+  const saved = JSON.parse(localStorage.getItem('peagate-quality') || '{}');
+  Q_IDS.forEach(k => { $(k).value = saved[k] || Q_DEFAULT[k]; if (!$(k).value) $(k).value = Q_DEFAULT[k]; });
+} catch { Q_IDS.forEach(k => { $(k).value = Q_DEFAULT[k]; }); }
+const qp = () => ({
+  kbps: Number($('qBitrate').value), fps: Number($('qFps').value),
+  mode: $('qMode').value, res: Number($('qRes').value), codec: $('qCodec').value
+});
+Q_IDS.forEach(k => $(k).onchange = () => {
+  localStorage.setItem('peagate-quality', JSON.stringify(Object.fromEntries(Q_IDS.map(i => [i, $(i).value]))));
+  if (!stream) return;
+  if (k === 'qCodec') accepted.forEach(id => startPeer(id)); // codec só muda renegociando
+  else { applyTrackHints(); peers.forEach(applyParams); }
+});
+
+const videoTrack = () => stream && stream.getVideoTracks()[0];
+function applyTrackHints() {
+  const t = videoTrack(); if (!t) return;
+  const { fps, mode } = qp();
+  t.contentHint = mode === 'detail' ? 'detail' : mode === 'motion' ? 'motion' : '';
+  t.applyConstraints({ frameRate: { ideal: fps, max: fps } }).catch(() => {});
+}
+function encodingFor() {
+  const { kbps, fps, res } = qp();
+  const h = (videoTrack() && videoTrack().getSettings().height) || 1080;
+  return {
+    maxBitrate: kbps * 1000, maxFramerate: fps,
+    scaleResolutionDownBy: res && h > res ? h / res : 1,
+    priority: 'high', networkPriority: 'high'
+  };
+}
+async function applyParams(pc) {
+  const { mode } = qp();
+  for (const s of pc.getSenders()) {
+    if (!s.track) continue;
+    const p = s.getParameters();
+    if (!p.encodings || !p.encodings.length) continue; // ainda não negociado
+    if (s.track.kind === 'video') {
+      Object.assign(p.encodings[0], encodingFor());
+      p.degradationPreference = mode === 'detail' ? 'maintain-resolution' : mode === 'motion' ? 'maintain-framerate' : 'balanced';
+    } else {
+      p.encodings[0].maxBitrate = AUDIO_BITRATE;
+      p.encodings[0].priority = 'high';
+    }
+    try { await s.setParameters(p); }
+    catch { delete p.degradationPreference; await s.setParameters(p).catch(() => {}); }
+  }
+}
+function setCodec(tr) {
+  const { codec } = qp();
+  if (codec === 'auto' || !tr.setCodecPreferences || !RTCRtpSender.getCapabilities) return;
+  const want = 'video/' + codec.toLowerCase();
+  // o Chromium do Electron valida a lista contra os codecs de *recepção*;
+  // versões mais novas aceitam a de envio. Tenta as duas.
+  for (const C of [RTCRtpReceiver, RTCRtpSender]) {
+    const caps = C.getCapabilities('video').codecs;
+    const first = caps.filter(c => c.mimeType.toLowerCase() === want);
+    if (!first.length) continue; // codec não suportado: deixa o padrão
+    try { tr.setCodecPreferences([...first, ...caps.filter(c => c.mimeType.toLowerCase() !== want)]); return; } catch {}
+  }
+}
+// Ajusta a resposta do espectador antes de aplicar:
+// - Opus estéreo a 128 kbps (o padrão costuma ser mono e ~32 kbps)
+// - bitrate inicial alto no vídeo, senão o Chrome começa em ~300 kbps e demora a subir
+function mungeAnswer(sdp) {
+  const { kbps } = qp();
+  const start = Math.round(kbps * 0.6);
+  const lines = sdp.split('\r\n');
+  const fmtpIdx = pt => lines.findIndex(l => l.startsWith('a=fmtp:' + pt + ' '));
+  const addFmtp = (pt, after, extra) => {
+    const i = fmtpIdx(pt);
+    if (i >= 0) { if (!lines[i].includes(extra.split('=')[0])) lines[i] += ';' + extra; }
+    else lines.splice(after + 1, 0, 'a=fmtp:' + pt + ' ' + extra);
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^a=rtpmap:(\d+) ([\w-]+)\//.exec(lines[i]);
+    if (!m) continue;
+    const name = m[2].toLowerCase();
+    if (name === 'opus') addFmtp(m[1], i, 'stereo=1;sprop-stereo=1;maxaveragebitrate=' + AUDIO_BITRATE);
+    else if (['h264', 'vp8', 'vp9', 'av1'].includes(name)) addFmtp(m[1], i, 'x-google-start-bitrate=' + start);
+  }
+  return lines.join('\r\n');
+}
+
+async function startPeer(id) {
+  const old = peers.get(id);
+  if (old) { old.onconnectionstatechange = null; old.close(); }
+  const pc = new RTCPeerConnection({ iceServers: [] });
+  peers.set(id, pc);
+  const vt = videoTrack();
+  const vtr = pc.addTransceiver(vt, { direction: 'sendonly', streams: [stream], sendEncodings: [encodingFor()] });
+  setCodec(vtr);
+  stream.getAudioTracks().forEach(t => pc.addTransceiver(t, { direction: 'sendonly', streams: [stream], sendEncodings: [{ maxBitrate: AUDIO_BITRATE, priority: 'high' }] }));
+  pc.onicecandidate = e => e.candidate && tx({ type: 'signal', to: id, data: { ice: e.candidate } });
+  // se a conexão cair de vez, refaz sozinho
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'failed' && peers.get(id) === pc && stream && accepted.has(id)) {
+      setTimeout(() => { if (peers.get(id) === pc && stream) startPeer(id); }, 1000);
+    }
+  };
+  await pc.setLocalDescription(await pc.createOffer());
+  tx({ type: 'signal', to: id, data: { sdp: pc.localDescription } });
+}
+
+// ---------- estatísticas por espectador ----------
+const lastStats = new Map(); // id -> {bytes, ts}
+async function pollStats() {
+  // o tamanho da fonte pode mudar (trocou de janela, janela redimensionada):
+  // recalcula a redução de resolução e corrige se mudou
+  const wantScale = stream ? encodingFor().scaleResolutionDownBy : 1;
+  for (const pc of peers.values()) {
+    const s = pc.getSenders().find(x => x.track && x.track.kind === 'video');
+    const e = s && s.getParameters().encodings;
+    if (e && e[0] && Math.abs((e[0].scaleResolutionDownBy || 1) - wantScale) > 0.01) applyParams(pc);
+  }
+  for (const [id, pc] of peers) {
+    const r = rows.get(id); if (!r) continue;
+    const el = r.li.querySelector('.stats');
+    if (!el) continue;
+    try {
+      const rep = await pc.getStats();
+      let out = null; const codecs = {};
+      rep.forEach(s => {
+        if (s.type === 'outbound-rtp' && s.kind === 'video') out = s;
+        if (s.type === 'codec') codecs[s.id] = s.mimeType;
+      });
+      if (!out) { el.textContent = ''; continue; }
+      const prev = lastStats.get(id);
+      lastStats.set(id, { bytes: out.bytesSent, ts: out.timestamp });
+      const mbps = prev && out.timestamp > prev.ts ? ((out.bytesSent - prev.bytes) * 8 / (out.timestamp - prev.ts) / 1000) : 0;
+      const parts = [];
+      if (out.frameWidth) parts.push(out.frameWidth + '×' + out.frameHeight);
+      if (out.framesPerSecond) parts.push(Math.round(out.framesPerSecond) + ' fps');
+      parts.push(mbps.toFixed(1) + ' Mbps');
+      if (codecs[out.codecId]) parts.push(codecs[out.codecId].replace('video/', ''));
+      if (out.encoderImplementation) parts.push(out.encoderImplementation);
+      const lim = { bandwidth: 'limitado pela rede', cpu: 'limitado pela CPU' }[out.qualityLimitationReason];
+      if (lim) parts.push(lim);
+      el.textContent = parts.join(' · ');
+      el.classList.toggle('warn', !!lim);
+    } catch {}
+  }
+}
+setInterval(pollStats, 2000);
+
+// ---------- escolher monitor/janela ----------
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+// quem sabe o que vai ser transmitido é o main.js; o botão só mostra
+async function refreshSource() {
+  const s = await fetch('/source').then(r => r.json());
+  $('pickSource').textContent = s.name || 'Monitor principal';
+  return s;
+}
+refreshSource();
+$('pickClose').onclick = () => { $('picker').hidden = true; };
+$('pickSource').onclick = async () => {
+  $('pickGrid').textContent = 'Carregando...';
+  $('picker').hidden = false;
+  const list = await fetch('/sources').then(r => r.json()).catch(() => []);
+  $('pickGrid').textContent = '';
+  list.sort((a, b) => b.screen - a.screen).forEach(s => {
+    const b = document.createElement('button'); b.className = 'src';
+    const img = document.createElement('img'); img.src = s.thumb; img.alt = '';
+    const sp = document.createElement('span'); sp.textContent = s.screen ? (s.name || 'Tela') : s.name; sp.title = s.name;
+    b.append(img, sp);
+    b.onclick = async () => {
+      await post('/source', { id: s.id, name: s.name });
+      $('pickSource').textContent = s.name;
+      $('picker').hidden = true;
+      if (stream) switchSource().catch(e => say('Erro ao trocar a tela: ' + e.message, true));
+    };
+    $('pickGrid').append(b);
+  });
+};
+const displayConstraints = () => ({ video: { frameRate: { ideal: qp().fps, max: qp().fps }, width: { max: 3840 }, height: { max: 2160 } }, audio: false });
+// troca o que está sendo transmitido sem derrubar quem está assistindo
+async function switchSource() {
+  const ns = await navigator.mediaDevices.getDisplayMedia(displayConstraints());
+  const nt = ns.getVideoTracks()[0];
+  const old = videoTrack();
+  if (old) { old.onended = null; stream.removeTrack(old); old.stop(); }
+  stream.addTrack(nt);
+  nt.onended = stopStream;
+  applyTrackHints();
+  for (const pc of peers.values()) {
+    const tr = pc.getTransceivers().find(t => t.sender.track ? t.sender.track.kind === 'video' : t.receiver.track.kind === 'video');
+    if (tr) { await tr.sender.replaceTrack(nt); applyParams(pc); }
+  }
+}
+
+function setButton(live) {
+  const b = $('start');
+  b.textContent = live ? 'Parar transmissão' : 'Iniciar transmissão';
+  b.className = live ? 'ghost danger' : 'primary';
+  $('linkSection').hidden = !live;
+  $('linkHint').hidden = live;
+  $('shareDot').hidden = !live;
+  rows.forEach(r => { r.li.querySelector('.badge').textContent = live ? 'Assistindo' : 'Aguardando transmissão'; });
+}
+
+// ---------- áudio (audiocap.exe entregue via AudioWorklet) ----------
+const WORKLET = `
+class PCM extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.q = []; this.n = 0; this.cur = null; this.pos = 0;
+    this.port.onmessage = e => {
+      const d = new Int16Array(e.data);
+      this.q.push(d); this.n += d.length / 2;
+      while (this.n > 9600) { const x = this.q.shift(); this.n -= x.length / 2; }
+    };
+  }
+  process(inputs, outputs) {
+    const o = outputs[0], L = o[0], R = o[1] || o[0];
+    for (let i = 0; i < L.length; i++) {
+      if (!this.cur || this.pos >= this.cur.length) {
+        this.cur = this.q.shift() || null; this.pos = 0;
+        if (this.cur) this.n -= this.cur.length / 2;
+      }
+      if (this.cur) { L[i] = this.cur[this.pos++] / 32768; R[i] = this.cur[this.pos++] / 32768; }
+      else { L[i] = 0; R[i] = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor('pcm', PCM);`;
+
+let actx = null, audioNode = null;
+
+async function startAudio() {
+  actx = new AudioContext({ sampleRate: 48000 });
+  await actx.resume();
+  const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
+  await actx.audioWorklet.addModule(url);
+  audioNode = new AudioWorkletNode(actx, 'pcm', { numberOfInputs: 0, outputChannelCount: [2] });
+  const dest = actx.createMediaStreamDestination();
+  audioNode.connect(dest);
+  tx({ type: 'audio-start' });
+  return dest.stream.getAudioTracks()[0];
+}
+function stopAudio() {
+  if (!actx) return;
+  tx({ type: 'audio-stop' });
+  audioNode.disconnect();
+  actx.close();
+  actx = audioNode = null;
+}
+let audioLog = '';
+function onAudioInfo(text) {
+  if (!stream) return;
+  const ok = /OK discord=(\S+)/.exec(text);
+  if (ok) audioLog = '';
+  if (ok) say('Transmitindo com áudio' + ({
+    none: ' (Discord não encontrado, enviando todo o áudio).',
+    sistema: '. Atenção: não deu para separar o Discord, então o som dele também está sendo enviado.'
+  }[ok[1]] || ' (Discord excluído).'), true);
+  else if (/ERR|EXIT/.test(text)) {
+    audioLog = (audioLog + ' | ' + text.trim().replace(/\s*\n\s*/g, ' | ')).replace(/^ \| /, '');
+    say('Transmitindo sem áudio (' + audioLog + ').', true);
+  }
+}
+
+// ---------- iniciar / parar transmissão ----------
+async function startStream() {
+  say('Pedindo a tela...');
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia(displayConstraints());
+    applyTrackHints();
+    let audioErr = '';
+    audioLog = '';
+    if ($('audio').checked) {
+      try { stream.addTrack(await startAudio()); }
+      catch (e) { audioErr = e.name + ': ' + e.message; }
+    }
+    stream.getVideoTracks()[0].onended = stopStream;
+    setButton(true);
+    tx({ type: 'live' });
+    if (stream.getAudioTracks().length) say('Transmitindo com áudio (iniciando a captura...).', true);
+    else say('Transmitindo sem áudio (' + (audioErr || 'a caixa "Enviar áudio" está desmarcada') + ').', true);
+    accepted.forEach(id => startPeer(id));
+  } catch (e) {
+    stream = null;
+    const s = await refreshSource().catch(() => null);
+    if (s && s.name && !s.available) {
+      await post('/source', {});
+      await refreshSource();
+      return say('"' + s.name + '" não está mais aberta. Escolha de novo o que transmitir (voltou para o monitor principal).');
+    }
+    say('Erro ao iniciar: ' + e.name + ' - ' + e.message);
+  }
+}
+
+function stopStream() {
+  if (!stream) return;
+  stream.getTracks().forEach(t => t.stop());
+  stream = null;
+  stopAudio();
+  peers.forEach(p => { p.onconnectionstatechange = null; p.close(); });
+  peers.clear();
+  lastStats.clear();
+  rows.forEach(r => { const el = r.li.querySelector('.stats'); if (el) el.textContent = ''; });
+  tx({ type: 'stopped' });
+  setButton(false);
+  say('Transmissão parada.');
+}
+
+$('start').onclick = () => (stream ? stopStream() : startStream());
+
+// ---------- amigos ----------
+$('copyip').onclick = async () => {
+  const b = $('copyip');
+  try { await navigator.clipboard.writeText($('ownip').value); }
+  catch { $('ownip').select(); document.execCommand('copy'); }
+  b.textContent = 'Copiado!'; b.className = 'ok';
+  setTimeout(() => { b.textContent = 'Copiar'; b.className = 'ghost'; }, 1800);
+};
+
+let selfWarnTimer = null;
+function showSelfWarn() {
+  const el = $('selfWarn');
+  el.hidden = false;
+  clearTimeout(selfWarnTimer);
+  selfWarnTimer = setTimeout(() => { el.hidden = true; }, 3000);
+}
+
+$('addFriend').onclick = async () => {
+  const ip = $('newFriendIp').value.trim();
+  if (!ip) return;
+  if (ip === $('ownip').value.trim()) { showSelfWarn(); return; }
+  await fetch('/friends/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ip }) });
+  $('newFriendIp').value = '';
+  loadFriends();
+};
+$('newFriendIp').onkeydown = e => { if (e.key === 'Enter') $('addFriend').click(); };
+
+async function loadFriends() {
+  const data = await fetch('/friends').then(r => r.json());
+  $('ownip').value = data.ownIp || '';
+  friendsMap = {};
+  const ul = $('friendList');
+  ul.innerHTML = '';
+  friendMutual = {};
+  data.friends.forEach(f => {
+    friendsMap[f.ip] = f.nickname;
+    friendMutual[f.ip] = !!f.mutual;
+    ul.append(friendRow(f));
+  });
+  refreshScreenLabels();
+}
+
+let onlineByIp = {};
+let friendMutual = {}; // ip -> bool (true só quando os dois lados se adicionaram)
+
+function friendRow(f) {
+  const li = document.createElement('li');
+  renderFriendView(li, f);
+  return li;
+}
+function renderFriendView(li, f) {
+  li.innerHTML = '';
+  li.dataset.ip = f.ip;
+  const who = document.createElement('div'); who.className = 'who';
+  const nm = document.createElement('strong'); nm.textContent = f.nickname || f.ip;
+  const sub = document.createElement('small'); sub.textContent = f.nickname ? f.ip : '';
+  who.append(nm, sub);
+  li.append(who);
+  // o status (Transmitindo/Offline) e o botão de olho só aparecem se a
+  // amizade for mútua; pollFriendsStatus() encaixa isso logo em seguida.
+
+  const editBtn = btn(f.nickname ? 'Editar apelido' : 'Adicionar apelido', () => renderFriendEdit(li, f), 'ghost sm nickbtn');
+  const delBtn = btn('Excluir', async () => {
+    if (!confirm('Remover ' + (f.nickname || f.ip) + ' da sua lista de amigos?')) return;
+    await fetch('/friends/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ip: f.ip }) });
+    loadFriends();
+  }, 'ghost danger sm nickbtn');
+  li.append(editBtn, delBtn);
+}
+function renderFriendEdit(li, f) {
+  li.innerHTML = '';
+  const inp = document.createElement('input');
+  inp.type = 'text'; inp.maxLength = 30; inp.value = f.nickname || '';
+  inp.placeholder = 'Apelido para ' + f.ip;
+  const save = btn('Salvar', async () => {
+    const nickname = inp.value.trim();
+    await fetch('/friends/nickname', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ip: f.ip, nickname }) });
+    f.nickname = nickname;
+    renderFriendView(li, f);
+    loadFriends();
+  }, 'primary sm');
+  li.append(inp, save);
+  inp.focus();
+  inp.onkeydown = e => { if (e.key === 'Enter') save.click(); };
+}
+loadFriends();
+
+// ---------- status "Transmitindo/Offline" dos amigos (só se for mútuo) ----------
+async function pollFriendsStatus() {
+  try {
+    const [friendsData, onlineList] = await Promise.all([
+      fetch('/friends').then(r => r.json()),
+      fetch('/online').then(r => r.json())
+    ]);
+    friendMutual = {};
+    friendsData.friends.forEach(f => { friendMutual[f.ip] = !!f.mutual; });
+    onlineByIp = {};
+    onlineList.forEach(p => { onlineByIp[p.ip] = p; });
+  } catch { onlineByIp = {}; }
+
+  document.querySelectorAll('#friendList li[data-ip]').forEach(li => {
+    const ip = li.dataset.ip;
+    const who = li.querySelector('.who');
+    if (!who) return; // em edição, pula
+    let wrap = li.querySelector('.statuswrap');
+    if (!friendMutual[ip]) { if (wrap) wrap.remove(); return; }
+    const online = onlineByIp[ip];
+    if (!wrap) { wrap = document.createElement('span'); wrap.className = 'statuswrap'; who.after(wrap); }
+    let status = wrap.querySelector('.status');
+    if (!status) { status = document.createElement('span'); wrap.prepend(status); }
+    status.className = 'status ' + (online ? 'on' : 'off');
+    status.textContent = online ? 'Transmitindo' : 'Offline';
+    let eye = wrap.querySelector('.eyebtn');
+    if (online && !eye) wrap.append(eyeBtn(() => openScreen(ip, online.link)));
+    else if (!online && eye) eye.remove();
+    else if (online && eye) eye.onclick = () => openScreen(ip, online.link);
+  });
+
+  const anyFriendLive = Object.keys(friendMutual).some(ip => friendMutual[ip] && onlineByIp[ip]);
+  $('friendsDot').hidden = !anyFriendLive;
+}
+pollFriendsStatus();
+setInterval(pollFriendsStatus, 2500);
+
+// ---------- atualizações (só avisa; instala se a pessoa quiser) ----------
+let upDismissed = '', upManual = false;
+function showUpdate(u) {
+  const v = $('version');
+  v.disabled = u.state !== 'idle' && u.state !== 'error' && u.state !== 'available';
+  v.textContent = 'Versão ' + u.current + ({
+    disabled: '', checking: ' · Verificando...', available: ' · Atualização disponível',
+    idle: upManual ? ' · Você já tem a mais recente' : ' · Verificar atualizações',
+    error: upManual ? ' · Não deu para verificar' : ' · Verificar atualizações'
+  }[u.state] ?? ' · Atualizando...');
+  const busy = u.state === 'downloading' || u.state === 'installing';
+  $('update').hidden = !busy && !(u.state === 'available' && upDismissed !== u.version);
+  $('upTitle').textContent = busy ? 'Atualizando para a versão ' + u.version : 'Versão ' + u.version + ' disponível';
+  $('upText').textContent = u.state === 'installing' ? 'Instalando. O Peagate vai fechar e abrir sozinho.'
+    : busy ? 'Baixando... ' + u.percent + '%'
+    : u.error ? u.error + ' Tente de novo.'
+    : 'Você está na ' + u.current + '. ' + (stream ? 'Atualizar encerra a sua transmissão.' : 'O app reabre sozinho no final.');
+  $('upBar').hidden = !busy;
+  $('upBar').value = u.state === 'installing' ? 100 : u.percent;
+  $('upBtns').hidden = busy;
+  $('upNo').onclick = () => { upDismissed = u.version; showUpdate(u); };
+  v.onclick = () => {
+    if (u.state === 'available') { upDismissed = ''; showUpdate(u); }
+    else { upManual = true; updateAction('check'); }
+  };
+}
+const updateAction = action => post('/update', { action }).then(r => r.json()).then(showUpdate);
+$('upYes').onclick = () => updateAction('install');
+const pollUpdate = () => fetch('/update').then(r => r.json()).then(showUpdate).catch(() => {});
+pollUpdate();
+setInterval(pollUpdate, 1000);
+</script></body></html>
