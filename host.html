@@ -6,6 +6,11 @@
 *{box-sizing:border-box}
 [hidden]{display:none !important}
 html,body{height:100%;margin:0}
+::-webkit-scrollbar{width:12px;height:12px}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--line) content-box;border:3px solid transparent;border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background-color:var(--stone)}
+::-webkit-scrollbar-thumb:active{background-color:var(--amber)}
 body{display:flex;background:#000;color:var(--text);font-family:"Segoe UI",system-ui,sans-serif;line-height:1.45}
 h2{font-size:16px;margin:0 0 12px;font-weight:600}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -81,7 +86,7 @@ li:hover .nickbtn{opacity:1}
 .screens{flex:1;min-width:0;position:relative;background:#000}
 .screenframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
 .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
-.opt{flex-direction:column;align-items:stretch;gap:6px;font-size:13px}
+.opt{min-width:0;flex-direction:column;align-items:stretch;gap:6px;font-size:13px}
 select{padding:9px 10px;background:#0b0b0a;border:1px solid var(--line);color:var(--text);border-radius:8px;font:14px "Segoe UI",system-ui,sans-serif}
 select:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #pickSource{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -91,7 +96,7 @@ select:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #picker{position:fixed;inset:0;background:#000c;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px}
 #picker .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(860px,100%);max-height:100%;display:flex;flex-direction:column;gap:14px}
 #picker .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;overflow-y:auto}
-.src{display:flex;flex-direction:column;gap:6px;padding:8px;background:#0b0b0a;border:1px solid var(--line);border-radius:8px;color:var(--text);font-weight:400;text-align:left}
+.src{display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:6px;padding:8px;background:#0b0b0a;border:1px solid var(--line);border-radius:8px;color:var(--text);font-weight:400;text-align:left}
 .src:hover{border-color:var(--amber)}
 .src img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#000;border-radius:4px}
 .src span{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
