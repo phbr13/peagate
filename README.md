@@ -4,7 +4,7 @@
 
 # Peagate
 
-Compartilhamento de tela entre amigos pelo Radmin VPN.
+**Mostre a sua tela para os seus amigos, direto pelo Radmin VPN.**
 
 [**Baixar para Windows**](https://github.com/phbr13/peagate/releases/latest/download/Peagate-Setup.exe) · [Passo a passo](#passo-a-passo) · [Problemas comuns](#problemas-comuns) · [Como funciona](#como-funciona-por-dentro) · [Contribuir](#como-contribuir)
 
@@ -14,13 +14,18 @@ Compartilhamento de tela entre amigos pelo Radmin VPN.
 
 ## O que é
 
-O Peagate é um programa gratuito para Windows que transmite a sua tela para amigos conectados à mesma rede do Radmin VPN.
+Sabe aquela partida que todo mundo precisava ter visto? O filme que só tem graça com a turma? A noite em que cada um está na sua casa, mas ninguém quer ficar sozinho?
 
-- Quem assiste pode usar o Peagate ou só abrir um link no navegador.
-- Você decide quem entra: qualquer pessoa com o link ou só os amigos que marcar.
-- O áudio do Discord não vai junto, para ninguém em chamada ouvir a própria voz. Dá para mudar isso em Configurações.
-- A qualidade é ajustável, até 60 quadros por segundo e 20 Mbps.
-- O vídeo não passa por nenhum servidor do Peagate.
+**Abra o portão.** Com o Peagate, os seus amigos veem a sua tela como se estivessem sentados do seu lado.
+
+- **Chame com um link.** Quem recebe abre no navegador e já está dentro, sem instalar o Peagate.
+- **O portão é seu.** Deixe entrar qualquer um com o link ou só os amigos que você escolher.
+- **Todo mundo no ar.** Veja quais amigos estão transmitindo e entre na tela deles com um clique.
+- **Feito para assistir em chamada.** O áudio do Discord fica de fora, então ninguém ouve a própria voz de volta.
+- **Bonito de ver.** Até 60 quadros por segundo e 20 Mbps, para o jogo parecer jogo.
+- **Só entre vocês.** Sem conta, sem anúncio e sem a sua tela passar por um servidor do Peagate.
+
+E é gratuito.
 
 ## O que você precisa
 
