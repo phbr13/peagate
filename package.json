@@ -1,7 +1,7 @@
 {
   "name": "peagate",
   "productName": "Peagate",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "Compartilhamento de tela via Radmin VPN",
   "author": "phbr13",
   "private": true,
@@ -68,7 +68,15 @@
     "ws": "^8.23.4"
   },
   "devDependencies": {
-    "electron": "^33.4.11",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    },
+    "app-builder-lib": {
+      "semver": "^7.8.6"
+    }
   }
 }
