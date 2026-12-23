@@ -1,7 +1,7 @@
 {
   "name": "peagate",
   "productName": "Peagate",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Compartilhamento de tela via Radmin VPN",
   "author": "phbr13",
   "private": true,
@@ -21,6 +21,7 @@
       "viewer.html",
       "logo.png",
       "icon.ico",
+      "sounds/*.ogg",
       "audiocap.exe"
     ],
     "asarUnpack": [

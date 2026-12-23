@@ -406,43 +406,28 @@ function notify(t, onclick) {
 }
 
 // ---------- sons dos avisos ----------
-// Notas curtas geradas na hora: [frequência, início em s, duração em s, volume].
+// Um arquivo por aviso, na pasta sounds: todos saem das mesmas duas notas gravadas.
 // Subir = chegar ou começar; descer = sair ou parar.
-const SOUNDS = {
-  join:   { wave: 'sine',     notes: [[659, 0, .22, 1], [988, .09, .38, .9]] },                       // alguém entrou na minha transmissão
-  leave:  { wave: 'sine',     notes: [[784, 0, .2, .8], [523, .1, .36, .8]] },                        // alguém saiu
-  friend: { wave: 'sine',     notes: [[784, 0, .2, .8], [1047, .08, .2, .8], [1319, .16, .5, .8]] },  // um amigo começou a transmitir
-  enter:  { wave: 'triangle', notes: [[392, 0, .16, .9], [587, .07, .3, .9]] },                       // abri a tela de um amigo
-  exit:   { wave: 'triangle', notes: [[587, 0, .16, .8], [392, .07, .3, .8]] },                       // fechei a tela de um amigo
-  start:  { wave: 'triangle', notes: [[262, 0, .5, .8], [392, .08, .5, .7], [523, .16, .6, .7]] },    // comecei a transmitir
-  stop:   { wave: 'triangle', notes: [[523, 0, .3, .7], [392, .09, .3, .7], [262, .18, .5, .8]] }     // parei
-};
-const SOUND_VOL = .11; // baixinho, para não incomodar
-function renderSound(ctx, name, t0) {
-  const s = SOUNDS[name];
-  const soft = ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 2600;
-  soft.connect(ctx.destination);
-  for (const [f, at, dur, vol] of s.notes) {
-    // a segunda voz, uma oitava acima e mais curta, dá o "toque" de marimba
-    for (const [mult, v, d] of [[1, 1, dur], [2, .22, dur * .4]]) {
-      const o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + at;
-      o.type = s.wave; o.frequency.value = f * mult;
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(vol * v * SOUND_VOL, t + .008);
-      g.gain.exponentialRampToValueAtTime(.0001, t + d);
-      g.gain.linearRampToValueAtTime(0, t + d + .01);
-      o.connect(g).connect(soft); o.start(t); o.stop(t + d + .02);
-    }
-  }
+const SOUND_VOL = .4;
+const sounds = {};
+for (const n of ['join', 'leave', 'friend', 'enter', 'exit', 'start', 'stop']) {
+  fetch('/sounds/' + n + '.ogg').then(r => r.arrayBuffer())
+    .then(b => new OfflineAudioContext(1, 1, 48000).decodeAudioData(b))
+    .then(b => { sounds[n] = b; }).catch(() => {}); // sem o arquivo, o aviso só fica mudo
+}
+function playSound(ctx, name) {
+  const s = ctx.createBufferSource(), g = ctx.createGain();
+  s.buffer = sounds[name]; g.gain.value = SOUND_VOL;
+  s.connect(g).connect(ctx.destination); s.start();
 }
 let sndCtx = null, sndIdle = null, sndLast = {};
 function play(name) {
   const now = performance.now();
-  if (!prefs.sounds || now - (sndLast[name] || -1e9) < 250) return; // vários de uma vez: toca um só
+  if (!prefs.sounds || !sounds[name] || now - (sndLast[name] || -1e9) < 250) return; // vários de uma vez: toca um só
   sndLast[name] = now;
   sndCtx = sndCtx || new AudioContext();
   clearTimeout(sndIdle);
-  sndCtx.resume().then(() => renderSound(sndCtx, name, sndCtx.currentTime + .02)).catch(() => {});
+  sndCtx.resume().then(() => playSound(sndCtx, name)).catch(() => {});
   sndIdle = setTimeout(() => sndCtx.suspend(), 3000);
 }
 function ask(text, yes) {

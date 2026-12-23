@@ -277,7 +277,8 @@ const server = http.createServer(async (req, res) => {
     '/': ['viewer.html', 'text/html; charset=utf-8'],
     '/host.html': local && ['host.html', 'text/html; charset=utf-8'],
     '/logo.png': ['logo.png', 'image/png'],
-    '/icon.ico': ['icon.ico', 'image/x-icon']
+    '/icon.ico': ['icon.ico', 'image/x-icon'],
+    ...Object.fromEntries(['join', 'leave', 'friend', 'enter', 'exit', 'start', 'stop'].map(n => [`/sounds/${n}.ogg`, local && [`sounds/${n}.ogg`, 'audio/ogg']]))
   };
   const f = FILES[p];
   if (!f) { res.statusCode = 404; return res.end('404'); }
