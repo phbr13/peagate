@@ -1,35 +1,136 @@
+<div align="center">
+
+<img src="logo.png" width="110" alt="">
+
 # Peagate
 
-Compartilhamento de tela entre amigos pela Radmin VPN.
+**Mostre a sua tela para os seus amigos, com o som do PC, direto do seu computador para o deles.**
 
-## Desenvolver
-- `npm install` e depois `npm start`
-- `npm run build` gera o instalador em `dist/Peagate-Setup.exe`, sem publicar
+[**Baixar para Windows**](https://github.com/phbr13/peagate/releases/latest/download/Peagate-Setup.exe) · [Passo a passo](#passo-a-passo) · [Problemas comuns](#problemas-comuns)
 
-## Onde fica cada coisa
-- `main.js`: abre a janela e liga as partes do programa.
-- `src/`: o programa.
-  - `server.js`: páginas, pedidos da janela e conexões de quem assiste.
-  - `discovery.js`: avisa os amigos e descobre quem está no ar.
-  - `store.js`: amigos e whitelist, gravados na pasta de dados do usuário.
-  - `sources.js`: monitores e janelas. `capture.js`: som do PC.
-  - `net.js`: endereços. `state.js`: porta, token e se está no ar. `updater.js`: versões novas.
-- `ui/`: o que aparece na tela.
-  - `host.html` e `host.css`: a janela do app. `js/`: um arquivo por assunto, carregados em ordem.
-  - `viewer.html`: a página de quem assiste.
-- `sounds/`: um som por aviso.
+<img src="docs/transmitir.png" width="820" alt="Peagate transmitindo uma tela, com dois amigos assistindo">
 
-## Lançar uma atualização
-1. Aumente `version` no `package.json` (ex.: `0.3.0` para `0.3.1`). Sem isso ninguém é avisado.
-2. Faça commit e `git push`.
-3. Rode `npm run release` (usa o login do `gh`).
+</div>
 
-Isso cria a Release em `phbr13/peagate`. O repositório precisa ser público.
-Os apps instalados verificam ao abrir e a cada 4 horas.
+## O que é
 
-Link fixo para mandar às pessoas:
-https://github.com/phbr13/peagate/releases/latest/download/Peagate-Setup.exe
+O Peagate é um programa gratuito para transmitir a tela para amigos: um jogo, um filme, uma aula ou o que você quiser mostrar.
 
-## audiocap.exe
-Só precisa recompilar se mudar o `audiocap.cpp`. No MSYS2 (MinGW64):
-`g++ -O2 -s -static -o audiocap.exe audiocap.cpp -lole32 -luuid`
+- **Imagem de qualidade.** Até 60 quadros por segundo e 20 Mbps, na resolução da sua tela.
+- **Som do PC, sem eco.** O áudio do Discord fica de fora, então dá para assistir em chamada sem ninguém ouvir a própria voz de volta.
+- **Sem conta e sem site no meio.** O vídeo vai do seu PC para o dos seus amigos.
+- **Você escolhe quem entra.** Qualquer um com o link ou só os amigos que você marcar.
+- **Quem assiste não precisa instalar o Peagate.** O link abre no navegador.
+
+## O que você precisa
+
+- Um PC com Windows 10 ou 11, de 64 bits.
+- O [Radmin VPN](https://www.radmin-vpn.com/), que é gratuito. **Quem transmite e quem assiste precisam dele.**
+
+O Radmin VPN coloca o seu PC e os dos seus amigos em uma mesma rede particular, como se estivessem na mesma casa. É por ela que o Peagate envia a sua tela.
+
+## Passo a passo
+
+### 1. Prepare o Radmin VPN
+
+Todos instalam o Radmin VPN. Depois, uma pessoa cria a rede e as outras entram nela. Só é preciso fazer isso uma vez.
+
+**Todos:**
+
+1. Baixe o programa no [site do Radmin VPN](https://www.radmin-vpn.com/) e instale.
+2. Abra e confira se ele está ligado. Se não estiver, clique no botão de ligar.
+
+**Quem vai criar a rede:**
+
+1. No menu **Rede**, clique em **Criar rede**.
+2. Escolha **Rede privada**. A opção "Rede de jogos" tem um firewall próprio, que pode bloquear o Peagate.
+3. Invente um nome e uma senha e confirme.
+4. Mande o nome e a senha para os seus amigos.
+
+**Quem vai entrar:**
+
+1. No menu **Rede**, clique em **Conectar à rede**.
+2. Escolha **Rede privada** e digite o nome e a senha que você recebeu.
+
+Pronto: os amigos aparecem na lista do Radmin VPN. Os nomes dos botões podem mudar um pouco conforme a versão.
+
+### 2. Instale o Peagate
+
+1. Baixe o [instalador do Peagate](https://github.com/phbr13/peagate/releases/latest/download/Peagate-Setup.exe) e abra.
+2. Se o Windows mostrar um aviso azul dizendo que protegeu o seu PC, clique em **Mais informações** e em **Executar assim mesmo**. Ele aparece porque o instalador não tem assinatura digital, que é paga.
+3. Escolha se quer um atalho na área de trabalho e clique em **Instalar**.
+4. Quando o Windows pedir permissão, aceite. Ela libera o Peagate no firewall, só para a rede do Radmin VPN.
+
+### 3. Transmita a sua tela
+
+1. Abra o Peagate com o Radmin VPN ligado.
+2. Em **Tela ou janela**, escolha o que quer mostrar.
+3. Clique em **Começar a transmitir**.
+4. Em **Convidar**, copie o link e mande para os seus amigos.
+
+Quem está assistindo aparece em **Assistindo agora**. Ali dá para tirar ou bloquear alguém.
+
+> O link muda toda vez que você abre o Peagate. Se fechar o programa, mande o link novo.
+
+### 4. Assista à tela de um amigo
+
+**Pelo link:** com o Radmin VPN ligado, abra o link no navegador, diga o seu nome e clique em **Entrar**.
+
+**Pelo Peagate, sem precisar de link:**
+
+1. Em **Amigos**, copie o **Seu IP** e mande para o seu amigo.
+2. Peça o IP dele, cole em **Adicionar amigo** e clique em **Adicionar**.
+3. O seu amigo faz o mesmo com o seu IP. Só funciona quando os dois se adicionam.
+
+Quando um amigo começar a transmitir, você recebe um aviso e é só clicar em **Assistir**.
+
+<div align="center">
+<img src="docs/amigos.png" width="820" alt="Lista de amigos do Peagate, com um deles transmitindo">
+</div>
+
+Atalhos na tela de quem assiste: `F` tela cheia, `M` silenciar, `P` janela flutuante.
+
+## Atualizações
+
+O Peagate avisa quando sai uma versão nova, e você decide se quer atualizar. Seus amigos e configurações continuam salvos.
+
+Para procurar na hora, clique na versão, no canto de baixo do programa.
+
+## Instalar uma versão anterior
+
+1. Feche o Peagate.
+2. Abra a [lista de versões](https://github.com/phbr13/peagate/releases) e encontre a que você quer.
+3. Em **Assets**, baixe o `Peagate-Setup.exe` dela.
+4. Abra o instalador. Ele troca a versão que você tem.
+
+O Peagate vai continuar oferecendo a versão mais nova. Para ficar na anterior, clique em **Agora não**.
+
+## Problemas comuns
+
+**O Peagate fica pedindo para conectar o Radmin VPN**<br>
+Abra o Radmin VPN e confira se ele está ligado. O Peagate continua sozinho.
+
+**O link não abre para o meu amigo**<br>
+Confira se ele está com o Radmin VPN ligado e na mesma rede que você, e se o link é o mais recente. Se vocês usam uma "Rede de jogos", crie uma "Rede privada".
+
+**Meu amigo aparece como "Falta essa pessoa adicionar você também"**<br>
+Ele precisa adicionar o seu IP no Peagate dele e estar com o programa aberto.
+
+**A transmissão está travando**<br>
+Em **Qualidade**, escolha **Equilibrada** ou **Leve**. Cada pessoa que assiste usa mais um pouco da sua internet.
+
+**Meu amigo não vê a imagem**<br>
+Em **Configurações**, troque o **Formato do vídeo**.
+
+**Quem está na chamada ouve a própria voz**<br>
+Em **Configurações**, deixe desligado **Compartilhar o áudio do Discord**.
+
+Não resolveu? [Conte o que aconteceu](https://github.com/phbr13/peagate/issues).
+
+## Desinstalar
+
+No Windows, abra **Configurações > Aplicativos**, procure o Peagate e clique em **Desinstalar**.
+
+---
+
+Quer mexer no código? Veja [DESENVOLVIMENTO.md](DESENVOLVIMENTO.md).
