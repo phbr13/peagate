@@ -67,7 +67,7 @@ let audioOn = false, actx, gain, srcNode;
 
 // Se a conexão com o host cair (rede piscou, Wi-Fi, etc.), tenta voltar sozinho.
 // Só para de tentar quando o host expulsou/bloqueou ou o link não vale mais.
-let finalState = false, retries = 0, retryTimer = null;
+let finalState = false, notAllowed = false, retries = 0, retryTimer = null;
 function connect(name) {
   clearTimeout(retryTimer);
   const sock = new WebSocket(`ws://${location.host}/ws`);
@@ -75,11 +75,12 @@ function connect(name) {
   sock.onopen = () => tx({ type: 'join', token: q.get('t'), name });
   sock.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.type === 'joined') { retries = 0; say('Conectado. Aguardando o host iniciar a transmissão...'); }
+    if (m.type === 'joined') { retries = 0; notAllowed = false; say('Conectado. Aguardando o host iniciar a transmissão...'); }
     else if (m.type === 'signal') chain = chain.then(() => handle(m.data)).catch(console.error);
     else if (m.type === 'stopped') { drop(); say('O host parou a transmissão. Aguardando...'); }
     else if (m.type === 'kicked') { finalState = true; drop(); say('O host removeu você.'); }
     else if (m.type === 'banned') { finalState = true; drop(); say('Você foi bloqueado pelo host.'); }
+    else if (m.type === 'notallowed') notAllowed = true; // continua tentando pelo onclose, caso o host libere
     else if (m.type === 'badtoken') { finalState = true; say('Link inválido. Peça o link completo ao host.'); }
     else if (m.type === 'already-connected') {
       // numa reconexão o servidor pode ainda não ter percebido a conexão antiga morta
@@ -92,8 +93,8 @@ function connect(name) {
     if (ws !== sock || finalState) return;
     drop();
     retries++;
-    say('Conexão com o host perdida. Reconectando...');
-    retryTimer = setTimeout(() => connect(name), Math.min(1000 * retries, 5000));
+    say(notAllowed ? 'O host não liberou esta transmissão para você. Se ele liberar, você entra sozinho.' : 'Conexão com o host perdida. Reconectando...');
+    retryTimer = setTimeout(() => connect(name), notAllowed ? 5000 : Math.min(1000 * retries, 5000));
   };
 }
 

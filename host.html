@@ -103,6 +103,12 @@ select:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #update{position:fixed;right:20px;bottom:20px;z-index:15;width:340px;max-width:calc(100% - 40px);background:var(--panel);border:1px solid #5a4514;border-radius:12px;padding:16px;box-shadow:0 8px 30px #000a}
 #update p{margin:4px 0 12px;color:var(--muted);font-size:14px}
 #update progress{width:100%;accent-color:var(--amber)}
+.access{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.access label{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:#0b0b0a;cursor:pointer;max-width:100%}
+.access label:hover{border-color:var(--stone)}
+.access label.on{border-color:#5a4514;color:var(--text)}
+.access span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hint.warn{color:var(--amber)}
 .version{margin-top:auto;background:transparent;border:0;padding:8px 12px;text-align:left;color:var(--muted);font-weight:400;font-size:12px}
 button.version:enabled:hover{color:var(--text)}
 button:disabled{cursor:default}
@@ -144,6 +150,13 @@ button:disabled{cursor:default}
           <label><input id="audio" type="checkbox" checked> Enviar áudio (sem o Discord)</label>
         </div>
         <div id="state"><i class="dot"></i><span id="status">Transmissão parada.</span></div>
+      </section>
+
+      <section>
+        <h2>Quem pode assistir</h2>
+        <label><input id="wlOn" type="checkbox"> Ativar whitelist (só os amigos marcados entram)</label>
+        <div id="wlList" class="access"></div>
+        <p id="wlHint" class="hint"></p>
       </section>
 
       <section>
@@ -733,7 +746,35 @@ async function loadFriends() {
     ul.append(friendRow(f));
   });
   refreshScreenLabels();
+  renderWhitelist(await fetch('/whitelist').then(r => r.json()));
 }
+
+// ---------- whitelist (o bloqueio de verdade acontece no main.js) ----------
+function renderWhitelist(w) {
+  $('wlOn').checked = w.enabled;
+  const ips = Object.keys(friendsMap);
+  const n = ips.filter(ip => w.ips.includes(ip)).length;
+  $('wlList').replaceChildren(...ips.map(ip => {
+    const on = w.ips.includes(ip);
+    const l = document.createElement('label'); l.className = on ? 'on' : ''; l.title = ip;
+    const c = document.createElement('input'); c.type = 'checkbox'; c.checked = on;
+    c.onchange = () => setWhitelist({ ip, allowed: c.checked });
+    const s = document.createElement('span'); s.textContent = friendsMap[ip] || ip;
+    l.append(c, s);
+    return l;
+  }));
+  $('wlHint').textContent = !ips.length ? 'Adicione amigos na aba Amigos para poder escolher.' + (w.enabled ? ' Enquanto isso, ninguém consegue entrar.' : '')
+    : !w.enabled ? 'Desativada: entram todos os seus amigos e qualquer pessoa com o link.'
+    : !n ? 'Nenhum amigo marcado: ninguém consegue entrar.'
+    : 'Ativada: ' + (n === 1 ? 'só 1 amigo pode' : 'só ' + n + ' amigos podem') + ' entrar. Os outros veem você como Offline, e o link não funciona para eles.';
+  $('wlHint').classList.toggle('warn', w.enabled && !n);
+}
+async function setWhitelist(change) {
+  const r = await post('/whitelist', change);
+  renderWhitelist(await r.json());
+  if (!r.ok) $('wlHint').textContent = 'A mudança vale agora, mas não foi possível salvar para a próxima vez.';
+}
+$('wlOn').onchange = () => setWhitelist({ enabled: $('wlOn').checked });
 
 let onlineByIp = {};
 let friendMutual = {}; // ip -> bool (true só quando os dois lados se adicionaram)

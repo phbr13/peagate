@@ -58,6 +58,29 @@ function loadFriends() {
 }
 function saveFriends(obj) { try { fs.writeFileSync(friendsPath(), JSON.stringify(obj)); } catch {} }
 
+// ---- whitelist: quando ativa, só os amigos marcados podem assistir ----
+function whitelistPath() { return path.join(app.getPath('userData'), 'whitelist.json'); }
+function loadWhitelist() {
+  try {
+    const w = JSON.parse(fs.readFileSync(whitelistPath(), 'utf8'));
+    return { enabled: w.enabled !== false, ips: Array.isArray(w.ips) ? w.ips : [] };
+  } catch (e) {
+    // sem arquivo = nunca foi usada; arquivo ilegível = na dúvida, não libera ninguém
+    return { enabled: e.code !== 'ENOENT', ips: [] };
+  }
+}
+let whitelist = null; // carregada no whenReady, depois que a pasta de dados está definida
+function saveWhitelist(w) {
+  whitelist = w;
+  // tira quem já estava assistindo e perdeu o acesso, e atualiza o status nos amigos
+  for (const v of viewers.values()) if (!canWatch(v.ip)) { send(v.ws, { type: 'notallowed' }); v.ws.close(); }
+  announceAll();
+  // grava em outro arquivo e troca, pra nunca deixar a lista pela metade
+  fs.writeFileSync(whitelistPath() + '.tmp', JSON.stringify(w));
+  fs.renameSync(whitelistPath() + '.tmp', whitelistPath());
+}
+const canWatch = ip => isSelf(ip) || !whitelist.enabled || whitelist.ips.includes(ip);
+
 function readBody(req) {
   return new Promise(resolve => {
     let data = '';
@@ -117,9 +140,13 @@ setInterval(() => {
 // "friends" leva só o IP de quem recebe, o que basta pra confirmar a amizade
 function announceTo(ip, isFriend = true) {
   if (!announceSocket) return;
-  const msg = { type: 'peagate', name: os.hostname(), link: isFriend ? inviteLink() : '', live: isFriend && isLive, friends: isFriend ? [ip] : [] };
+  // quem está fora da whitelist continua amigo, mas vê "Offline" e não recebe o link
+  const allowed = isFriend && canWatch(ip);
+  const msg = { type: 'peagate', name: os.hostname(), link: allowed ? inviteLink() : '', live: allowed && isLive, friends: isFriend ? [ip] : [] };
   try { announceSocket.send(JSON.stringify(msg), DISCOVERY_PORT, ip, () => {}); } catch {}
 }
+// listas antigas podem ter qualquer texto; só manda pra IPs do Radmin
+function announceAll() { Object.keys(loadFriends()).filter(isRadminIp).forEach(f => announceTo(f)); }
 function startAnnouncing() {
   stopAnnouncing();
   if (NO_ANNOUNCE) return;
@@ -129,10 +156,8 @@ function startAnnouncing() {
     announceSocket = dgram.createSocket('udp4');
     announceSocket.on('error', stopAnnouncing);
     announceSocket.bind(0, ip, () => {
-      // listas antigas podem ter qualquer texto; só manda pra IPs do Radmin
-      const doSend = () => Object.keys(loadFriends()).filter(isRadminIp).forEach(f => announceTo(f));
-      doSend();
-      announceTimer = setInterval(doSend, 2500);
+      announceAll();
+      announceTimer = setInterval(announceAll, 2500);
     });
   } catch {}
 }
@@ -217,9 +242,24 @@ const server = http.createServer(async (req, res) => {
   if (p === '/friends/remove' && local && req.method === 'POST') {
     const body = await readBody(req);
     const ip = String(body.ip || '').trim();
-    if (ip) { const f = loadFriends(); delete f[ip]; saveFriends(f); peers.delete(ip); if (isRadminIp(ip)) announceTo(ip, false); }
+    if (ip) { const f = loadFriends(); delete f[ip]; saveFriends(f); peers.delete(ip); if (isRadminIp(ip)) announceTo(ip, false); saveWhitelist({ ...whitelist, ips: whitelist.ips.filter(x => x !== ip) }); }
     res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify({ ok: true }));
+  }
+
+  if (p === '/whitelist' && local) {
+    if (req.method === 'POST') {
+      const body = await readBody(req);
+      const w = { enabled: whitelist.enabled, ips: [...whitelist.ips] };
+      if (typeof body.enabled === 'boolean') w.enabled = body.enabled;
+      if (typeof body.ip === 'string' && body.ip in loadFriends()) {
+        w.ips = w.ips.filter(x => x !== body.ip);
+        if (body.allowed === true) w.ips.push(body.ip);
+      }
+      try { saveWhitelist(w); } catch (e) { console.error('whitelist não foi salva:', e.message); res.statusCode = 500; }
+    }
+    res.setHeader('Content-Type', 'application/json');
+    return res.end(JSON.stringify(whitelist));
   }
 
   const FILES = {
@@ -311,6 +351,7 @@ wss.on('connection', (ws, req) => {
     if (m.type === 'join' && !id) {
       if (m.token !== TOKEN) { send(ws, { type: 'badtoken' }); return ws.close(); }
       if (banned.has(ip)) { send(ws, { type: 'banned' }); return ws.close(); }
+      if (!canWatch(ip)) { send(ws, { type: 'notallowed' }); return ws.close(); }
       for (const v of viewers.values()) {
         if (v.ip === ip) { send(ws, { type: 'already-connected' }); return ws.close(); }
       }
@@ -332,6 +373,7 @@ wss.on('connection', (ws, req) => {
 let win = null;
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(() => {
+  whitelist = loadWhitelist();
   session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
     desktopCapturer.getSources({ types: ['screen', 'window'] })
       .catch(err => { console.error('getSources falhou:', err); return []; })
