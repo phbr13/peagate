@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "build": "electron-builder --win --publish never",
-    "release": "electron-builder --win --publish always"
+    "release": "npm run build && gh release create v%npm_package_version% dist/Peagate-Setup.exe dist/Peagate-Setup.exe.blockmap dist/latest.yml --title \"Peagate %npm_package_version%\" --generate-notes"
   },
   "build": {
     "appId": "com.phbr13.peagate",
