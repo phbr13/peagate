@@ -4,7 +4,7 @@
 
 # Peagate
 
-**Mostre a sua tela para os seus amigos, com o som do PC, direto do seu computador para o deles.**
+Compartilhamento de tela entre amigos pelo Radmin VPN.
 
 [**Baixar para Windows**](https://github.com/phbr13/peagate/releases/latest/download/Peagate-Setup.exe) · [Passo a passo](#passo-a-passo) · [Problemas comuns](#problemas-comuns) · [Como funciona](#como-funciona-por-dentro) · [Contribuir](#como-contribuir)
 
@@ -14,13 +14,13 @@
 
 ## O que é
 
-O Peagate é um programa gratuito para transmitir a tela para amigos: um jogo, um filme, uma aula ou o que você quiser mostrar.
+O Peagate é um programa gratuito para Windows que transmite a sua tela para amigos conectados à mesma rede do Radmin VPN.
 
-- **Imagem de qualidade.** Até 60 quadros por segundo e 20 Mbps, na resolução da sua tela.
-- **Som do PC, sem eco.** O áudio do Discord fica de fora, então dá para assistir em chamada sem ninguém ouvir a própria voz de volta.
-- **Sem conta e sem site no meio.** O vídeo vai do seu PC para o dos seus amigos.
-- **Você escolhe quem entra.** Qualquer um com o link ou só os amigos que você marcar.
-- **Quem assiste não precisa instalar o Peagate.** O link abre no navegador.
+- Quem assiste pode usar o Peagate ou só abrir um link no navegador.
+- Você decide quem entra: qualquer pessoa com o link ou só os amigos que marcar.
+- O áudio do Discord não vai junto, para ninguém em chamada ouvir a própria voz. Dá para mudar isso em Configurações.
+- A qualidade é ajustável, até 60 quadros por segundo e 20 Mbps.
+- O vídeo não passa por nenhum servidor do Peagate.
 
 ## O que você precisa
 
@@ -161,7 +161,7 @@ No Windows, abra **Configurações > Aplicativos**, procure o Peagate e clique e
 
 ## Como funciona por dentro
 
-O Peagate é feito em [Electron](https://www.electronjs.org/), com JavaScript puro na interface e um pequeno programa em C++ para o som.
+O Peagate é feito em [Electron](https://www.electronjs.org/), com JavaScript puro na interface e um pequeno programa em C++ para o áudio.
 
 ```mermaid
 flowchart LR
@@ -172,12 +172,12 @@ flowchart LR
   subgraph B[PC de quem assiste]
     N[Navegador ou Peagate]
   end
-  P -- vídeo e som por WebRTC --> N
+  P -- transmissão por WebRTC --> N
   P <-- página e sinalização<br>HTTP e WebSocket --> N
 ```
 
-- **Vídeo e som.** Vão direto de um PC para o outro por WebRTC, sem servidor no meio. Cada pessoa que assiste tem a própria conexão, então o envio cresce com o público. O formato pode ser H.264, VP9, AV1 ou VP8.
-- **Som sem eco.** O `audiocap.exe` usa a captura por processo do Windows (WASAPI) para pegar o som do PC sem o Discord e sem o próprio Peagate.
+- **Transmissão.** Vai de um PC para o outro por WebRTC, pela rede do Radmin VPN, sem servidor do Peagate no meio. Cada pessoa que assiste tem a própria conexão, então o envio cresce com o público. O formato pode ser H.264, VP9, AV1 ou VP8.
+- **Áudio.** O `audiocap.exe` usa a captura por processo do Windows (WASAPI) para pegar o som do PC sem o Discord e sem o próprio Peagate.
 - **Página de quem assiste.** O Peagate abre um servidor local na porta 8080, ou na próxima livre. Ele entrega a página e combina a conexão. O link leva um código que muda a cada abertura.
 - **Amigos no ar.** Enquanto está aberto, o Peagate manda um aviso por UDP, na porta 45899, só para os IPs da sua lista de amigos.
 - **Segurança.** A janela do programa só aceita pedidos do próprio PC. A regra criada no firewall vale apenas para a faixa do Radmin VPN (26.0.0.0/8).
