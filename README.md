@@ -4,7 +4,7 @@
 
 # Peagate
 
-**Mostre a sua tela para os seus amigos, direto pelo Radmin VPN.**
+**Mostre a sua tela para os seus amigos, direto pelo Radmin VPN**
 
 [**Baixar para Windows**](https://github.com/phbr13/peagate/releases/latest/download/Peagate-Setup.exe) · [Passo a passo](#passo-a-passo) · [Problemas comuns](#problemas-comuns) · [Como funciona](#como-funciona-por-dentro) · [Contribuir](#como-contribuir)
 
