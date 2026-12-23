@@ -46,6 +46,8 @@
       "perMachine": false,
       "artifactName": "Peagate-Setup.${ext}",
       "include": "build/installer.nsh",
+      "installerIcon": "build/installerIcon.ico",
+      "uninstallerIcon": "icon.ico",
       "installerLanguages": [
         "pt_BR"
       ],
