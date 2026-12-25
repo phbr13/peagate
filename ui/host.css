@@ -176,6 +176,8 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .guide summary{padding:11px 14px;border-radius:8px;cursor:pointer;font-weight:600}
 .guide summary:hover{background:var(--raised)}
 .guide details p{padding:4px 14px 14px;color:var(--muted)}
+.repo{display:inline-block;margin-top:28px;color:var(--stone);font-size:12.5px;text-decoration:none}
+.repo:hover{color:var(--text);text-decoration:underline}
 
 /* ---- tela do amigo ---- */
 .screens{flex:1;position:relative;background:#000}
