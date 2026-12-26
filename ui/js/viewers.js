@@ -1,6 +1,6 @@
 // Quem está assistindo, e a conexão da janela com o programa (main.js).
 const WAITING = 'Esperando você começar';
-const rows = new Map(); // id -> { li, stats, ip, name, out }
+const rows = new Map(); // id -> { li, stats, ip, name, self, out }; self = é este mesmo PC
 
 // ---------- conexão com o programa ----------
 let ws = null;
@@ -45,12 +45,12 @@ function viewerCame(m) {
     leaving.delete(m.ip);
     return;
   }
-  if (!prefs.notifyJoin || m.name === 'Você') return;
+  if (!prefs.notifyJoin || m.self) return;
   play('join');
   notify(m.name + ' entrou na sua transmissão.', () => switchTab('share'));
 }
 function viewerGone(r) {
-  if (!r || !prefs.notifyJoin || r.name === 'Você') return;
+  if (!r || !prefs.notifyJoin || r.self) return;
   clearTimeout(leaving.get(r.ip));
   leaving.set(r.ip, setTimeout(() => {
     leaving.delete(r.ip);
@@ -64,19 +64,19 @@ function kick(id, ban) {
   if (rows.has(id)) rows.get(id).out = true; // foi de propósito: avisa sem esperar
   tx({ type: 'kick', id, ban });
 }
-function addRow({ id, ip, name }) {
+function addRow({ id, ip, name, self }) {
   const li = el('li', 'viewer'), stats = el('small', 'stats'), acts = el('div', 'acts');
   const out = btn('Tirar', () => kick(id, false), 'quiet danger sm');
   out.title = 'A pessoa sai, mas pode voltar pelo link';
   acts.append(out);
-  if (name !== 'Você') acts.append(btn('Bloquear', async () => {
+  if (!self) acts.append(btn('Bloquear', async () => {
     if (!await ask(`Bloquear ${name}? Essa pessoa sai agora e não consegue voltar. Se mudar de ideia, é só desbloquear em Amigos.`, 'Bloquear')) return;
     kick(id, true);
     setTimeout(loadBanned, 300);
   }, 'quiet danger sm'));
   li.append(nameBlock(name, ip, stats), acts);
   $('list').append(li);
-  rows.set(id, { li, stats, ip, name, out: false });
+  rows.set(id, { li, stats, ip, name, self, out: false });
   if (stream) startPeer(id);
   refreshViewers();
 }

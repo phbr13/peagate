@@ -4,7 +4,8 @@
 // Então os caminhos diretos vão primeiro. O Radmin só entra se nenhum deles funcionar.
 // No modo desenvolvedor dá para forçar um só: 'direct' nunca usa o Radmin, e 'radmin' só usa ele.
 const DIRECT_FIRST = 1500; // ms, contados desde a resposta de quem assiste
-const isRadmin = c => /^(26\.|fdfd:)/i.test(((c && c.candidate) || '').split(' ')[4] || '');
+const isRadminIp = ip => /^(26\.|fdfd:)/i.test(ip);
+const isRadmin = c => isRadminIp(((c && c.candidate) || '').split(' ')[4] || '');
 // os caminhos que já vêm na oferta e na resposta; os do Radmin sempre chegam separados também
 const withRoute = sdp => sdp.replace(/a=(candidate:[^\r\n]*)\r\n/gi, (line, candidate) => (isRadmin({ candidate }) === (qp().route === 'radmin') ? line : ''));
 

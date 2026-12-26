@@ -11,8 +11,9 @@ let autoUpdater = null;
 
 function fail(e) {
   console.error('atualização:', e && e.message);
-  // falha ao baixar volta a oferecer a atualização; falha ao procurar só registra
-  status.error = status.version ? 'Não foi possível baixar a atualização.' : 'Não foi possível verificar atualizações.';
+  // com uma versão já encontrada, volta a oferecer; só reclama se era ela que estava baixando
+  const checking = status.state === 'checking';
+  status.error = !checking ? 'Não foi possível baixar a atualização.' : status.version ? '' : 'Não foi possível verificar atualizações.';
   status.state = status.version ? 'available' : 'error';
 }
 

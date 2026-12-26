@@ -179,7 +179,7 @@ const HOST_MESSAGES = {
 function onHost(ws) {
   if (host) hostGone(); // a página recarregou antes de a conexão antiga cair
   host = ws;
-  viewers.forEach((v, id) => send(ws, { type: 'viewer-join', id, name: v.name, ip: v.ip }));
+  viewers.forEach((v, id) => send(ws, { type: 'viewer-join', id, name: v.name, ip: v.ip, self: isSelf(v.ip) }));
   ws.on('message', raw => {
     const m = parse(raw);
     if (host === ws && Object.hasOwn(HOST_MESSAGES, m.type)) HOST_MESSAGES[m.type](m);
@@ -213,7 +213,7 @@ function onViewer(ws, ip) {
     id = nextId++;
     const name = viewerName(ip, m.name);
     viewers.set(id, { ws, ip, name });
-    send(host, { type: 'viewer-join', id, name, ip });
+    send(host, { type: 'viewer-join', id, name, ip, self: isSelf(ip) });
     send(ws, { type: 'joined' });
   });
   ws.on('close', () => {
