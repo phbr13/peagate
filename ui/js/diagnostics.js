@@ -18,7 +18,9 @@ function pathOf(report, pair) {
   if (!mine || !other) return '?';
   const ips = [mine.address || '', other.address || ''].filter(ip => ip && !ip.endsWith('.local'));
   if (!ips.length) return '?';
-  return ips.some(ip => ip === '::1' || ip.startsWith('127.')) ? 'este mesmo PC' : ips.some(ip => /^(26\.|fdfd::)/.test(ip)) ? 'Radmin' : ips.some(ip => ip.includes(':')) ? 'direto, por IPv6' : 'rede local';
+  if (ips.some(ip => ip === '::1' || ip.startsWith('127.'))) return 'este mesmo PC';
+  if (ips.some(isRadminIp)) return 'Radmin';
+  return ips.some(ip => ip.includes(':')) ? 'direto, por IPv6' : 'rede local';
 }
 async function measure(id, pc) {
   const row = rows.get(id);

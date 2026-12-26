@@ -17,15 +17,19 @@ const peers = new Map(); // ip -> { link, live, ts }
 let socket = null, timer = null;
 
 // ---- receber ----
+// o link abre dentro do app: só aceita se apontar para o próprio amigo. Conferir só o começo do
+// texto não basta: "http://26.1.2.3:80@outro.com" abre o outro.com
+function isFrom(link, address) {
+  const url = URL.canParse(link) && new URL(link);
+  return !!url && url.protocol === 'http:' && url.hostname === address && !url.username && !url.password;
+}
 function onAnnounce(msg, { address }) {
   const me = radminIp(), friend = store.friend(address);
   if (!friend || address === me) return; // só interessa quem está na nossa lista
   let d;
   try { d = JSON.parse(msg.toString()); } catch { return; }
   if (!d || d.type !== 'peagate') return;
-  // o link abre dentro do app: só aceita se apontar para o próprio amigo
-  const link = String(d.link || '');
-  const live = !!d.live && link.startsWith(`http://${address}:`);
+  const link = String(d.link || ''), live = !!d.live && isFrom(link, address);
   peers.set(address, { link, live, ts: Date.now() });
   const mutual = Array.isArray(d.friends) && d.friends.includes(me);
   if (friend.mutual !== mutual) store.setFriend(address, { mutual });

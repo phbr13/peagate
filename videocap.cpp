@@ -170,7 +170,10 @@ int main(int argc, char** argv) {
         pool->TryGetNextFrame(frame.out());
         if (!frame) {
             if (window && !IsWindow(window)) { code = 2; break; }
-            if (still && now() - last > REPEAT) send(still, now());
+            if (still && now() - last > REPEAT) {
+                NEED("placa de video", dev->GetDeviceRemovedReason()); // reiniciou: repetiria a mesma imagem para sempre
+                send(still, now());
+            }
             Sleep(1);
             continue;
         }

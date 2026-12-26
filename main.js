@@ -8,6 +8,10 @@ app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 // O codificador da placa de vídeo passa um pouco dos Mbps pedidos e, para compensar, o Chrome
 // joga quadros fora: numa imagem de jogo, 30 fps viravam 17. Quem segura os Mbps é o speed.js.
 app.commandLine.appendSwitch('force-fieldtrials', 'WebRTC-FrameDropper/Disabled/');
+// Com um jogo por cima, o Chrome dava à janela escondida a menor prioridade do Windows e atrasava
+// os relógios dela. É por ela que a transmissão passa.
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
 
 // Opções de desenvolvimento, para testar uma segunda cópia sem atrapalhar a que está aberta:
 // PEAGATE_PORT=8081  PEAGATE_NO_ANNOUNCE=1  PEAGATE_USERDATA=C:\pasta\de\teste
@@ -44,6 +48,9 @@ function start() {
     const video = await sources.current();
     callback(video ? { video } : null); // null = recusa
   });
+  // a página do amigo só pode usar a tela cheia; sem isto, ela conseguia até abrir programas
+  session.defaultSession.setPermissionRequestHandler((_, permission, callback, { isMainFrame }) =>
+    callback(permission === 'fullscreen' || isMainFrame && permission !== 'openExternal'));
   videocap.listen(() => win);
   store.load();
   discovery.start();

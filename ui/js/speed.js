@@ -24,8 +24,13 @@ async function setLimits(pc, limits) {
   await pc.setRemoteDescription(limited(pc.speed));
 }
 async function applyAnswer(pc, sdp) {
-  pc.speed = { answer: sdp, ceiling: 2 * ceilingFor(startKbps()), floor: 0, sent: 0, lost: 0, rest: SPEED_REST[0], next: 0, best: 0, seen: [], rtts: [], measured: 0, hold: 0, flow: [], kbps: 0, tight: -Infinity,
-    wall: 0, rates: [], hitAt: -Infinity, patience: WALL_REST[0], wallNext: 0, wallStep: 0, tried: false };
+  pc.speed = {
+    answer: sdp, ceiling: 2 * ceilingFor(startKbps()), floor: 0, // o que está valendo
+    sent: 0, lost: 0, rest: SPEED_REST[0], next: 0, // degraus do teto
+    seen: [], rtts: [], measured: 0, flow: [], losing: false, best: 0, hold: 0, // piso
+    wall: 0, rates: [], hitAt: -Infinity, patience: WALL_REST[0], wallNext: 0, wallStep: 0, tried: false, // limite
+    kbps: 0, tight: -Infinity // divisão entre as pessoas
+  };
   await pc.setRemoteDescription(limited(pc.speed));
 }
 
@@ -79,7 +84,7 @@ function findFloor(s, out, back, now) {
 // perderam, e só tenta passar depois de um tempo, que aumenta a cada tentativa que falha.
 const WALL_PART = 0.85;
 const WALL_DROP = 0.9; // recua no máximo isto por vez: a perda pode ser só um soluço do Wi-Fi
-const WALL_OTHER = 0.6;
+const WALL_OTHER = 0.6; // abaixo desta parte do limite, a perda teve outro motivo
 const WALL_REST = [8000, 120000]; // ms até tentar passar do limite
 const WALL_STEP = [4000, 1500]; // ms entre um aumento e outro, cada vez menores se der certo
 const WALL_GROWTH = 1.15;
@@ -91,7 +96,7 @@ function findWall(s, now) {
     if (now - s.hitAt < 4000) return; // ainda é a mesma perda
     if (now - s.hitAt > 2 * WALL_REST[1]) s.patience = WALL_REST[0];
     s.hitAt = now;
-    // perdeu bem abaixo do limite: a conexão piorou por outro motivo, e o limite continua valendo
+    // a conexão piorou por outro motivo: o limite continua valendo
     if (Math.max(...s.flow) < s.wall * WALL_OTHER) return;
     // o que passava bem até agora: três quartos das medições ficaram abaixo disto
     const usual = [...s.rates].sort((a, b) => a - b)[Math.floor(s.rates.length * 0.75)];

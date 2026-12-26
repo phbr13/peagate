@@ -8,7 +8,8 @@ const MAX_RENEWALS = 5; // trocas seguidas sem resultado: usa a captura do Chrom
 const CHECK = 100; // ms entre as conferências
 const MAX_SILENCE = 25; // conferências sem quadro novo; com a tela parada vêm 5 por segundo
 const captures = new Map(); // número da captura -> { onFrame, onEnd }
-let ownCapture = 'screenCapture' in window && 'MediaStreamTrackGenerator' in window; // vira false se quebrar
+const CAN_CAPTURE = 'screenCapture' in window && 'MediaStreamTrackGenerator' in window;
+let ownCapture = CAN_CAPTURE; // vira false se quebrar; escolher a captura de novo tenta outra vez
 
 // Na primeira conexão, o Chrome leva 1 s para descobrir o que a placa de vídeo sabe comprimir, e
 // os quadros que passam nessa hora travam para sempre. Por isso ele descobre logo ao abrir o app.

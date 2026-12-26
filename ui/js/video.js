@@ -55,6 +55,7 @@ function setQuality(v) {
 }
 const RECONNECT = ['qCodec', 'qAudio', 'qRoute']; // só mudam refazendo a conexão
 function qualityChanged(changed) {
+  if (changed.includes('qCapture')) ownCapture = CAN_CAPTURE;
   localStorage.setItem('peagate-quality', JSON.stringify(Object.fromEntries(Q_IDS.map(k => [k, $(k).value]))));
   refreshPreset();
   if (!stream) return;
