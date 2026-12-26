@@ -3,11 +3,6 @@ const IDLE = 'Você não está transmitindo, então ninguém vê a sua tela.';
 let stream = null, starting = false;
 
 // ---------- começar e parar ----------
-const capture = () => {
-  const { fps } = qp();
-  return navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: fps, max: fps }, width: { max: 3840 }, height: { max: 2160 } }, audio: false });
-};
-const stopTracks = s => s.getTracks().forEach(t => t.stop());
 
 async function startStream() {
   if (stream || starting) return;
@@ -20,6 +15,7 @@ async function startStream() {
     applyTrackHints();
     const audioError = $('audio').checked ? await addAudio(s) : '';
     if (stream !== s) return; // parou enquanto ainda começava
+    resetDiagnosis();
     setLive(true);
     play('start');
     tx({ type: 'live' });
@@ -76,13 +72,16 @@ function setLive(live) {
 // ---------- prévia ----------
 // só desenha quando está à vista
 function showPreview() {
-  const v = $('preview'), on = !!stream && prefs.preview && shareVisible();
+  const v = $('preview'), on = !!stream && prefs.preview && shareVisible() && !document.hidden;
   show('noPreview', stream && !prefs.preview);
   show('still', !stream);
   v.hidden = !on;
   if (!on) v.srcObject = null;
   else if (!v.srcObject || v.srcObject.getVideoTracks()[0] !== videoTrack()) v.srcObject = new MediaStream([videoTrack()]);
+  paceCapture();
 }
+// com um jogo em tela cheia por cima, desenhar a prévia seria peso à toa
+document.addEventListener('visibilitychange', showPreview);
 // imagem parada, atrás das grades, do que vai ser transmitido
 async function refreshStill() {
   if (stream || !shareVisible()) return;
@@ -142,11 +141,16 @@ $('pickSource').onclick = async () => {
 };
 // troca o que está sendo transmitido sem derrubar quem está assistindo
 async function switchSource() {
-  const fresh = await capture(), track = fresh.getVideoTracks()[0], old = videoTrack();
+  const fresh = await capture(), old = videoTrack();
   if (!stream) return stopTracks(fresh); // parou enquanto trocava
+  const changed = useTrack(fresh.getVideoTracks()[0]);
+  stopTracks(new MediaStream([old]));
+  await changed;
+}
+async function useTrack(track) {
+  const old = videoTrack();
   old.onended = null;
   stream.removeTrack(old);
-  old.stop();
   stream.addTrack(track);
   track.onended = stopStream;
   showPreview();

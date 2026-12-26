@@ -204,8 +204,9 @@ struct Source {
     IAudioClient* client = nullptr;
     IAudioCaptureClient* cap = nullptr;
     bool isFloat = false, primed = false;
-    int slips = 0;
+    int slips = 0, turns = 0;
     std::vector<short> fifo;
+    size_t low = SIZE_MAX; // o minimo que sobrou na fila
     ~Source() { if (client) client->Stop(); if (cap) cap->Release(); if (client) client->Release(); }
     void drain() {
         UINT32 pkt = 0;
@@ -232,6 +233,12 @@ struct Source {
         for (size_t i = 0; i < n; i++) mix[i] += fifo[i];
         fifo.erase(fifo.begin(), fifo.begin() + n);
         if (n < mix.size()) { primed = false; slips++; }
+        // o que sobra na fila o tempo todo e so atraso: a cada 2 s, tira
+        low = fifo.size() < low ? fifo.size() : low;
+        if (++turns < 200) return;
+        if (primed && low > 1440 * 2) fifo.erase(fifo.begin(), fifo.begin() + (low - 480 * 2));
+        turns = 0;
+        low = SIZE_MAX;
     }
 };
 static std::shared_ptr<Source> openSource(DWORD pid) {

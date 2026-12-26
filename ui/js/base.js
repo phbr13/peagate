@@ -30,7 +30,7 @@ window.onerror = m => say('Erro: ' + m);
 window.onunhandledrejection = e => say('Erro: ' + (e.reason && e.reason.message || e.reason));
 
 // ---------- preferências ----------
-const prefs = { theme: 'padrao', audio: true, discord: false, preview: true, notifyJoin: true, notifyFriend: true, sounds: true, anim: true };
+const prefs = { theme: 'padrao', audio: true, discord: false, preview: true, notifyJoin: true, notifyFriend: true, sounds: true, anim: true, dev: false };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('peagate-prefs') || '{}')); } catch {}
 function setPref(k, v) {
   prefs[k] = v;
@@ -38,9 +38,12 @@ function setPref(k, v) {
 }
 const applyAnim = () => { document.documentElement.dataset.anim = prefs.anim ? 'on' : 'off'; };
 applyAnim();
+const showDev = () => show('dev', prefs.dev);
+showDev();
 
 // o que cada chave de Configurações faz na hora, além de salvar
 const ON_PREF = {
+  dev: () => { showDev(); refreshPreset(); },
   preview: () => showPreview(),
   sounds: () => play('friend'), // amostra ao ligar
   discord: () => { if (audioNode) startCapture(); }, // no ar: troca sem parar

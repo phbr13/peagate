@@ -18,6 +18,7 @@ function switchTab(name) {
   showGate();
   showPreview();
   refreshOnAir();
+  if (name === 'settings') showDiagnosis();
   if (name === 'share') { refreshStill(); pollStats(); }
 }
 document.querySelectorAll('.tab-btn').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });

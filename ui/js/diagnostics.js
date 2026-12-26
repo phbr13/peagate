@@ -1,0 +1,156 @@
+// Diagnóstico: mede como a transmissão está para cada pessoa e diz de onde vêm os travamentos.
+// Fica só na memória. O relatório salvo não leva nomes nem IPs.
+const DIAG_STEP = 2000;
+const DIAG_MAX = 1800; // medições por pessoa: 1 hora
+const WARM_UP = 10; // segundos em que a qualidade ainda está subindo
+const MOVING = 10; // com menos fps que isso, a tela está quase parada e não dá para falar em travar
+const diagnosis = new Map(); // ip -> { label, name, list }
+let diagStart = 0, diagCapture = '?'; // guardada aqui porque o relatório pode ser salvo depois de parar
+
+// ---------- medir ----------
+// quem assiste manda os números dele junto com os sinais da conexão; vem da rede, então só passam números
+const SEEN = ['fps', 'freezes', 'frozen', 'dropped', 'decode', 'delay', 'hidden'];
+function noteSeen(pc, seen) {
+  pc.seen = Object.fromEntries(SEEN.map(k => [k, Number.isFinite(seen[k]) ? Math.max(0, seen[k]) : 0]));
+}
+function pathOf(report, pair) {
+  const mine = pair && report.get(pair.localCandidateId), other = pair && report.get(pair.remoteCandidateId);
+  if (!mine || !other) return '?';
+  const ips = [mine.address || '', other.address || ''].filter(ip => ip && !ip.endsWith('.local'));
+  if (!ips.length) return '?';
+  return ips.some(ip => ip === '::1' || ip.startsWith('127.')) ? 'este mesmo PC' : ips.some(ip => /^(26\.|fdfd::)/.test(ip)) ? 'Radmin' : ips.some(ip => ip.includes(':')) ? 'direto, por IPv6' : 'rede local';
+}
+async function measure(id, pc) {
+  const row = rows.get(id);
+  if (!row || pc.connectionState !== 'connected') return;
+  const report = await pc.getStats(), found = {};
+  report.forEach(s => { if (s.kind === 'video' || s.type === 'transport') found[s.type] = s; });
+  const out = found['outbound-rtp'], back = found['remote-inbound-rtp'], source = found['media-source'];
+  const pair = found.transport && report.get(found.transport.selectedCandidatePairId);
+  if (!out || peers.get(id) !== pc) return;
+
+  const now = { ts: out.timestamp, bytes: out.bytesSent, frames: out.framesSent, sent: out.packetsSent, again: out.retransmittedPacketsSent, lost: back ? back.packetsLost : 0, encode: out.totalEncodeTime, encoded: out.framesEncoded };
+  const was = pc.measured, seen = pc.seen;
+  pc.measured = now;
+  pc.seen = null;
+  if (!was || now.ts <= was.ts) return;
+  const d = k => now[k] - was[k], secs = d('ts') / 1000, codec = report.get(out.codecId);
+
+  if (!diagnosis.has(row.ip)) diagnosis.set(row.ip, { label: 'Pessoa ' + (diagnosis.size + 1), list: [] });
+  const person = diagnosis.get(row.ip);
+  if (videoTrack()) diagCapture = videoTrack().own ? 'do Peagate' : 'do Chrome';
+  person.name = row.name;
+  person.list.push({
+    at: Math.round((Date.now() - diagStart) / 1000), conn: pc.offerId,
+    want: qp().kbps / 1000, mbps: d('bytes') * 8 / secs / 1e6, target: (out.targetBitrate || 0) / 1e6,
+    source: source ? source.framesPerSecond || 0 : 0, fps: d('frames') / secs, height: out.frameHeight || 0,
+    encode: d('encoded') ? d('encode') / d('encoded') * 1000 : 0, limit: out.qualityLimitationReason,
+    rtt: pair ? pair.currentRoundTripTime * 1000 : 0, loss: d('sent') > 0 ? Math.max(0, d('lost') / d('sent')) : 0, again: d('again'),
+    path: pathOf(report, pair), codec: codec ? codec.mimeType.slice(6) : '?', encoder: out.encoderImplementation || '?', seen
+  });
+  if (person.list.length > DIAG_MAX) person.list.shift();
+}
+setInterval(async () => {
+  if (!stream || !peers.size) return;
+  await Promise.all([...peers].map(([id, pc]) => measure(id, pc).catch(() => {}))); // saiu no meio: tudo bem
+  if (!pane('settings').hidden) showDiagnosis();
+}, DIAG_STEP);
+function resetDiagnosis() {
+  diagnosis.clear();
+  diagStart = Date.now();
+}
+
+// ---------- entender ----------
+const median = list => list.length ? [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] : 0;
+const BLAME = {
+  net: 'A conexão entre vocês não deu conta: os dados se perderam ou demoraram a chegar.',
+  sender: 'O PC de quem transmite não conseguiu preparar a imagem a tempo.',
+  viewer: 'Os dados chegaram bem, mas o PC de quem assiste não conseguiu mostrar a tempo.',
+  unknown: 'Não deu para saber a causa com certeza.'
+};
+// recent: a medição em que travou e as duas anteriores, porque a imagem trava um pouco depois da causa
+function blame(recent, usualRtt) {
+  const m = recent[recent.length - 1];
+  if (recent.some(x => x.loss > 0.02 || x.again > 20 || x.rtt > usualRtt * 2 + 60)) return 'net';
+  // com a conexão muito abaixo do pedido, o app envia menos quadros de propósito
+  if (recent.some(x => x.target < x.want * 0.3)) return 'net';
+  if (recent.some(x => x.limit === 'cpu' || x.source >= MOVING && x.fps < x.source * 0.7)) return 'sender';
+  if (m.seen.dropped > m.seen.fps * 0.1 || m.seen.decode > 700 / m.fps) return 'viewer';
+  return 'unknown';
+}
+function analyse({ list }) {
+  const usualRtt = median(list.map(m => m.rtt)), steady = list.filter(m => m.at - list[0].at >= WARM_UP);
+  const count = { net: 0, sender: 0, viewer: 0, unknown: 0 };
+  let freezes = 0, frozen = 0;
+  list.forEach((m, i) => {
+    const before = list[i - 1];
+    // com a tela parada, ou a página escondida, a imagem demorar a mudar é normal
+    if (!m.seen || m.seen.hidden || m.fps < MOVING || !before || before.fps < MOVING) return;
+    if (!m.seen.freezes) return;
+    freezes += m.seen.freezes;
+    frozen += m.seen.frozen;
+    count[blame(list.slice(Math.max(0, i - 2), i + 1), usualRtt)]++;
+  });
+  const [cause] = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
+  const slow = steady.filter(m => m.limit === 'bandwidth' && m.target < m.want * 0.7);
+  return {
+    freezes, frozen, usualRtt, cause: freezes ? cause : null, watched: list.some(m => m.seen),
+    slow: steady.length ? slow.length / steady.length : 0, reached: median(slow.map(m => m.target)),
+    again: new Set(list.map(m => m.conn)).size - 1
+  };
+}
+const one = n => n.toFixed(1).replace('.', ',');
+function conclusions(person) {
+  const a = analyse(person), text = [];
+  if (!a.watched) return ['Ainda sem números de quem assiste.'];
+  text.push(a.freezes ? `${a.freezes === 1 ? 'Travou 1 vez' : `Travou ${a.freezes} vezes`}, ${one(a.frozen)} s no total. ${BLAME[a.cause]}` : 'Sem travamentos.');
+  if (a.slow > 0.2) text.push(`A qualidade ficou abaixo da escolhida em ${Math.round(a.slow * 100)}% do tempo, porque a conexão só aguentou uns ${one(a.reached)} Mbps.`);
+  if (a.again > 0) text.push(a.again === 1 ? 'A conexão foi refeita 1 vez.' : `A conexão foi refeita ${a.again} vezes.`);
+  return text;
+}
+
+// ---------- mostrar e salvar ----------
+function showDiagnosis() {
+  const people = [...diagnosis.values()];
+  $('diagSave').disabled = !people.length;
+  $('diagList').replaceChildren(...people.map(p => {
+    const line = el('p', 'hint');
+    line.append(el('strong', '', p.name), ': ' + conclusions(p).join(' '));
+    return line;
+  }));
+}
+const COLUMNS = [
+  ['tempo', m => `${Math.floor(m.at / 60)}:${String(m.at % 60).padStart(2, '0')}`],
+  ['Mbps', m => one(m.mbps)], ['alvo', m => one(m.target)], ['pedido', m => m.want],
+  ['tela', m => Math.round(m.source)], ['envia', m => Math.round(m.fps)], ['mostra', m => m.seen ? Math.round(m.seen.fps) : '-'],
+  ['altura', m => m.height], ['prepara', m => one(m.encode)], ['decodifica', m => m.seen ? one(m.seen.decode) : '-'],
+  ['ida-volta', m => Math.round(m.rtt)], ['perda%', m => one(m.loss * 100)], ['reenvios', m => m.again],
+  ['travou', m => m.seen && m.seen.freezes ? `${m.seen.freezes}x${one(m.seen.frozen)}s` : '-'], ['descartou', m => m.seen ? m.seen.dropped : '-'],
+  ['espera', m => m.seen ? Math.round(m.seen.delay) : '-'], ['escondida', m => m.seen && m.seen.hidden ? 'sim' : '-'], ['limite', m => m.limit]
+];
+const table = list => [COLUMNS.map(([name]) => name), ...list.map(m => COLUMNS.map(([, value]) => String(value(m))))]
+  .map(cells => cells.map((c, i) => c.padStart(COLUMNS[i][0].length + 2)).join('')).join('\r\n');
+
+async function diagnosisReport() {
+  const { current } = await getJson('/update').catch(() => ({})), q = qp();
+  const text = [
+    `Diagnóstico do Peagate ${current || ''}`.trim(), new Date(diagStart).toLocaleString('pt-BR'),
+    `Ajustes: ${q.kbps / 1000} Mbps, ${q.fps} fps, resolução ${q.res || 'original'}, ${q.codec}, modo ${q.mode}`,
+    `Técnicos: som ${q.audio / 1000} kbps, reserva ${q.buffer} ms, segurar qualidade ${q.hold ? 'sim' : 'não'}, caminho ${q.route}`,
+    `Pessoas que assistiram: ${diagnosis.size}`, `Captura da tela: ${diagCapture}`, `Navegador interno: ${(navigator.userAgent.match(/Chrome\/\d+/) || ['?'])[0]}`
+  ];
+  for (const p of diagnosis.values()) {
+    const last = p.list[p.list.length - 1];
+    text.push('', `===== ${p.label} =====`, ...conclusions(p), `Caminho: ${last.path}. Formato: ${last.codec} (${last.encoder}). Ida e volta normal: ${Math.round(analyse(p).usualRtt)} ms.`, '', table(p.list));
+  }
+  text.push('', 'tela, envia e mostra são quadros por segundo. prepara, decodifica, ida-volta e espera são milissegundos.');
+  return text.join('\r\n');
+}
+$('diagSave').onclick = async () => {
+  const link = el('a'), pad = n => String(n).padStart(2, '0'), d = new Date();
+  link.href = URL.createObjectURL(new Blob(['\ufeff' + await diagnosisReport()], { type: 'text/plain' }));
+  link.download = `Peagate-diagnostico-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.txt`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+};
+showDiagnosis();

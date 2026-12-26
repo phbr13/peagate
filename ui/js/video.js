@@ -1,8 +1,9 @@
 // Vídeo: ajustes de qualidade e a conexão (WebRTC) com cada pessoa que assiste.
-const AUDIO_BITRATE = 128000;
-
 // ---------- ajustes ----------
-const Q_DEFAULT = { qBitrate: '10000', qFps: '30', qMode: 'auto', qRes: '0', qCodec: 'H264' };
+const Q_DEFAULT = {
+  qBitrate: '10000', qFps: '30', qMode: 'auto', qRes: '0', qCodec: 'H264',
+  qAudio: '128', qBuffer: '0', qHold: '1', qRoute: 'auto', qCapture: 'own'
+};
 const Q_IDS = Object.keys(Q_DEFAULT);
 {
   let saved = {};
@@ -14,21 +15,27 @@ const Q_IDS = Object.keys(Q_DEFAULT);
 }
 const qp = () => ({
   kbps: Number($('qBitrate').value), fps: Number($('qFps').value),
-  mode: $('qMode').value, res: Number($('qRes').value), codec: $('qCodec').value
+  mode: $('qMode').value, res: Number($('qRes').value), codec: $('qCodec').value,
+  audio: Number($('qAudio').value) * 1000, buffer: Number($('qBuffer').value), hold: $('qHold').value === '1',
+  route: $('qRoute').value, capture: $('qCapture').value
 });
 
-// predefinições: o caminho simples; os ajustes finos ficam em Configurações
+// predefinições: o caminho simples; os ajustes finos ficam no modo desenvolvedor
 const PRESETS = {
-  leve: ['Leve', { qBitrate: '3000', qFps: '30', qMode: 'auto', qRes: '720' }],
-  media: ['Equilibrada', { qBitrate: '6000', qFps: '30', qMode: 'auto', qRes: '1080' }],
-  alta: ['Alta', { qBitrate: '10000', qFps: '30', qMode: 'auto', qRes: '0' }],
-  jogos: ['Jogos (60 fps)', { qBitrate: '20000', qFps: '60', qMode: 'motion', qRes: '1080' }],
-  maxima: ['Máxima (60 fps)', { qBitrate: '40000', qFps: '60', qMode: 'auto', qRes: '0' }]
+  jogos: ['Jogos', { qBitrate: '20000', qFps: '60', qMode: 'motion', qRes: '1080' }, 'Movimento suave, com 60 quadros por segundo.'],
+  filmes: ['Filmes e vídeos', { qBitrate: '10000', qFps: '30', qMode: 'auto', qRes: '0' }, 'Imagem bonita, sem pesar no PC nem na internet.'],
+  textos: ['Programas e textos', { qBitrate: '10000', qFps: '30', qMode: 'detail', qRes: '0' }, 'Letras sempre nítidas, mesmo que o movimento fique menos suave.'],
+  leve: ['Internet lenta', { qBitrate: '3000', qFps: '30', qMode: 'auto', qRes: '720' }, 'Gasta pouca internet e pesa menos no PC.'],
+  maxima: ['Máxima', { qBitrate: '40000', qFps: '60', qMode: 'auto', qRes: '0' }, 'Para quem está na mesma casa que você ou quando a internet dos dois é muito boa.']
 };
-$('preset').append(...Object.entries(PRESETS).map(([k, [name]]) => new Option(name, k)), new Option('Personalizada...', 'custom'));
+const CUSTOM_HINT = 'Os ajustes que você já usava ou escolheu no modo desenvolvedor.';
+const customOption = new Option('Personalizada', 'custom');
+$('preset').append(...Object.entries(PRESETS).map(([k, [name]]) => new Option(name, k)), customOption);
 function refreshPreset() {
   const hit = Object.entries(PRESETS).find(([, [, v]]) => Object.keys(v).every(k => $(k).value === v[k]));
+  customOption.hidden = !!hit && !prefs.dev;
   $('preset').value = hit ? hit[0] : 'custom';
+  $('presetHint').textContent = hit ? hit[1][2] : CUSTOM_HINT;
 }
 refreshPreset();
 $('preset').onchange = () => {
@@ -36,22 +43,26 @@ $('preset').onchange = () => {
   if (p) return setQuality(p[1]);
   refreshPreset();
   switchTab('settings');
+  $('dev').scrollIntoView();
 };
-$('qReset').onclick = () => { setQuality(Q_DEFAULT); toast('Vídeo de volta ao padrão.'); };
-Q_IDS.forEach(k => { $(k).onchange = () => qualityChanged(k === 'qCodec'); });
+$('qReset').onclick = () => { setQuality(Q_DEFAULT); toast('Ajustes de volta ao padrão.'); };
+Q_IDS.forEach(k => { $(k).onchange = () => qualityChanged([k]); });
 
 function setQuality(v) {
-  const codec = $('qCodec').value;
-  Object.entries(v).forEach(([k, x]) => { $(k).value = x; });
-  qualityChanged($('qCodec').value !== codec);
+  const changed = Object.keys(v).filter(k => $(k).value !== v[k]);
+  changed.forEach(k => { $(k).value = v[k]; });
+  qualityChanged(changed);
 }
-function qualityChanged(codecChanged) {
+const RECONNECT = ['qCodec', 'qAudio', 'qRoute']; // só mudam refazendo a conexão
+function qualityChanged(changed) {
   localStorage.setItem('peagate-quality', JSON.stringify(Object.fromEntries(Q_IDS.map(k => [k, $(k).value]))));
   refreshPreset();
   if (!stream) return;
   applyTrackHints();
-  if (codecChanged) startPeers(); // o formato só muda refazendo a conexão
-  else peers.forEach(applyParams);
+  if (changed.includes('qCapture')) switchSource().catch(e => say('Erro ao trocar a captura: ' + e.message));
+  if (changed.some(k => RECONNECT.includes(k))) return startPeers();
+  peers.forEach(pc => applyParams(pc));
+  if (changed.includes('qBuffer')) peers.forEach((pc, to) => tx({ type: 'signal', to, data: { n: pc.offerId, buffer: qp().buffer } }));
 }
 
 // ---------- o que vai em cada conexão ----------
@@ -61,28 +72,35 @@ function applyTrackHints() {
   if (!t) return;
   const { fps, mode } = qp();
   t.contentHint = mode === 'auto' ? '' : mode;
-  t.applyConstraints({ frameRate: { ideal: fps, max: fps } }).catch(() => {});
+  if (t.own) paceCapture();
+  else t.applyConstraints({ frameRate: { ideal: fps, max: fps } }).catch(() => {});
 }
-function encodingFor() {
-  const { kbps, fps, res } = qp();
-  const h = (videoTrack() && videoTrack().getSettings().height) || 1080;
+// Capturar a tela tira um pouco de fps do jogo, então sem ninguém assistindo quase não captura
+const IDLE_FPS = 5, PREVIEW_FPS = 30;
+function paceCapture() {
+  const t = videoTrack(), { fps } = qp();
+  if (t && t.own) t.own.setFps(peers.size ? fps : $('preview').hidden ? IDLE_FPS : Math.min(fps, PREVIEW_FPS));
+}
+function encodingFor(pc) {
+  const { fps, res } = qp();
+  const t = videoTrack(), h = (t && (t.own ? t.own.height : t.getSettings().height)) || 1080;
   return {
-    maxBitrate: kbps * 1000, maxFramerate: fps,
+    maxBitrate: Math.round((pc ? pc.asked = askKbps(pc) : wantKbps()) * 1000), maxFramerate: fps,
     scaleResolutionDownBy: res && h > res ? h / res : 1,
     priority: 'high', networkPriority: 'high'
   };
 }
 const DEGRADATION = { detail: 'maintain-resolution', motion: 'maintain-framerate', auto: 'balanced' };
-async function applyParams(pc) {
+async function applyParams(pc, keep = DEGRADATION[qp().mode]) {
   for (const s of pc.getSenders()) {
     if (!s.track) continue;
     const p = s.getParameters();
     if (!p.encodings || !p.encodings.length) continue; // ainda não negociado
     if (s.track.kind === 'video') {
-      Object.assign(p.encodings[0], encodingFor());
-      p.degradationPreference = DEGRADATION[qp().mode];
+      Object.assign(p.encodings[0], encodingFor(pc));
+      p.degradationPreference = keep;
     } else {
-      Object.assign(p.encodings[0], { maxBitrate: AUDIO_BITRATE, priority: 'high' });
+      Object.assign(p.encodings[0], { maxBitrate: qp().audio, priority: 'high' });
     }
     try { await s.setParameters(p); }
     catch { delete p.degradationPreference; await s.setParameters(p).catch(() => {}); }
@@ -90,7 +108,6 @@ async function applyParams(pc) {
 }
 function setCodec(transceiver) {
   const { codec } = qp();
-  if (codec === 'auto') return;
   const isWanted = c => c.mimeType.toLowerCase() === 'video/' + codec.toLowerCase();
   // o Chromium do Electron valida a lista contra os codecs de *recepção*;
   // versões mais novas aceitam a de envio. Tenta as duas.
@@ -117,7 +134,7 @@ function mungeAnswer(sdp) {
     const m = /^a=rtpmap:(\d+) ([\w-]+)\//.exec(lines[i]);
     if (!m) continue;
     const name = m[2].toLowerCase();
-    if (name === 'opus') addFmtp(m[1], i, `stereo=1;sprop-stereo=1;maxaveragebitrate=${AUDIO_BITRATE}`);
+    if (name === 'opus') addFmtp(m[1], i, `stereo=1;sprop-stereo=1;maxaveragebitrate=${qp().audio}`);
     else if (['h264', 'h265', 'vp8', 'vp9', 'av1'].includes(name)) addFmtp(m[1], i, `x-google-start-bitrate=${startKbps()}`);
   }
   return lines.join('\r\n');
@@ -136,32 +153,42 @@ function closePeer(id) {
   pc.close();
   peers.delete(id);
   lastStats.delete(id);
+  paceCapture();
 }
 const startPeers = () => rows.forEach((_, id) => startPeer(id));
 async function startPeer(id) {
   closePeer(id);
   const pc = new RTCPeerConnection({ iceServers: [] }), n = pc.offerId = ++offers;
   peers.set(id, pc);
+  paceCapture();
   const current = () => peers.get(id) === pc;
+  chooseRoute(pc);
   setCodec(pc.addTransceiver(videoTrack(), { direction: 'sendonly', streams: [stream], sendEncodings: [encodingFor()] }));
-  stream.getAudioTracks().forEach(t => pc.addTransceiver(t, { direction: 'sendonly', streams: [stream], sendEncodings: [{ maxBitrate: AUDIO_BITRATE, priority: 'high' }] }));
-  pc.onicecandidate = e => { if (e.candidate && current()) tx({ type: 'signal', to: id, data: { n, ice: e.candidate } }); };
+  // o som vai em outro grupo para o Chrome não sincronizar: ele demora muito, e a página de quem assiste faz melhor
+  stream.getAudioTracks().forEach(t => pc.addTransceiver(t, { direction: 'sendonly', streams: [new MediaStream([t])], sendEncodings: [{ maxBitrate: qp().audio, priority: 'high' }] }));
+  const sound = stream.getAudioTracks().length > 0;
+  if (!sound) pc.addTransceiver('audio', { direction: 'sendonly' }); // vazio, só para levar os limites (speed.js)
+  pc.onicecandidate = ({ candidate: ice }) => {
+    if (ice) pc.route.offer(ice, () => { if (current()) tx({ type: 'signal', to: id, data: { n, ice } }); });
+  };
   // se a conexão cair de vez, refaz sozinho
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'failed') setTimeout(() => { if (current()) startPeer(id); }, 1000);
   };
   try {
     await pc.setLocalDescription(await pc.createOffer());
-    if (current()) tx({ type: 'signal', to: id, data: { n, sdp: pc.localDescription } });
+    if (current()) tx({ type: 'signal', to: id, data: { n, sound, buffer: qp().buffer, sdp: { type: 'offer', sdp: withRoute(pc.localDescription.sdp) } } });
   } catch (e) { if (current()) throw e; } // a pessoa saiu ou a conexão foi refeita: tudo bem
 }
 async function onSignal({ from, data }) {
   const pc = peers.get(from);
   if (!pc || !data || data.n !== pc.offerId) return;
-  if (data.ice) return pc.addIceCandidate(data.ice).catch(() => {});
+  if (data.seen) return noteSeen(pc, data.seen);
+  if (data.ice) return pc.route.offer(data.ice, () => pc.addIceCandidate(data.ice).catch(() => {}));
   if (!data.sdp) return;
   try {
-    await applyAnswer(pc, mungeAnswer(data.sdp.sdp));
+    await applyAnswer(pc, mungeAnswer(withRoute(data.sdp.sdp)));
+    pc.route.answered();
     await applyParams(pc);
   } catch (e) { if (peers.get(from) === pc) throw e; }
 }

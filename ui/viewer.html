@@ -65,7 +65,7 @@ const v = $('v'), sound = $('sound');
 const say = t => { $('stxt').textContent = t; $('s').hidden = !t; };
 const tx = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 let ws, pc, chain = Promise.resolve();
-let audioOn = false, actx, gain, srcNode;
+let audioOn = false, actx, gain, wait, srcNode;
 
 // ---------- conexão com quem transmite ----------
 // Se cair (rede piscou, Wi-Fi, etc.), tenta voltar sozinho. Só para de tentar quando a
@@ -119,12 +119,15 @@ function drop() {
   if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
 }
 // "n" é o número da conexão: volta em toda resposta, para uma atrasada não estragar a próxima
-function setup(n) {
+function setup(n, hasSound) {
   if (pc) pc.close();
   const me = pc = new RTCPeerConnection({ iceServers: [] });
   me.offerId = n;
+  const all = new MediaStream();
   me.ontrack = e => {
-    if (v.srcObject !== e.streams[0]) v.srcObject = e.streams[0];
+    if (e.track.kind === 'audio' && !hasSound) return; // a parte do som vem vazia
+    all.addTrack(e.track);
+    if (v.srcObject !== all) v.srcObject = all;
     v.play().catch(() => {});
     say('');
     $('bar').hidden = false;
@@ -138,28 +141,106 @@ function setup(n) {
   };
   return me;
 }
-async function handle({ n, sdp, ice }) {
+// quem transmite pode pedir uma reserva: a imagem chega mais tarde, mas passa por cima de paradas curtas
+function setBuffer(ms) {
+  pc.reserve = ms > 0 ? Math.min(ms, 4000) : 0;
+  hold('video', pc.reserve);
+  hold('audio', pc.reserve);
+}
+function hold(kind, ms) {
+  const r = pc.getReceivers().find(x => x.track.kind === kind);
+  if (r && 'jitterBufferTarget' in r) r.jitterBufferTarget = ms || null;
+}
+async function handle({ n, sdp, ice, buffer, sound: hasSound }) {
   if (sdp) {
-    const me = setup(n);
+    const me = setup(n, hasSound);
     say('Conectando à transmissão...');
     await me.setRemoteDescription(sdp);
+    if (pc === me) setBuffer(buffer);
     await me.setLocalDescription(await me.createAnswer());
     if (pc === me) tx({ type: 'signal', data: { n, sdp: me.localDescription } });
   } else if (ice && pc && pc.offerId === n) {
     await pc.addIceCandidate(ice).catch(() => {});
-  }
+  } else if (buffer !== undefined && pc && pc.offerId === n) setBuffer(buffer);
+}
+
+// ---------- diagnóstico ----------
+// conta para quem transmite como a imagem está chegando, para descobrir a causa de um travamento
+let seenBefore = null;
+setInterval(async () => {
+  const me = pc;
+  if (!me || me.connectionState !== 'connected') return;
+  let s;
+  (await me.getStats()).forEach(r => { if (r.type === 'inbound-rtp' && r.kind === 'video') s = r; });
+  const was = seenBefore;
+  seenBefore = s && { of: me, s };
+  if (!s || !was || was.of !== me || pc !== me) return;
+  const d = k => (s[k] || 0) - (was.s[k] || 0), secs = d('timestamp') / 1000;
+  if (secs <= 0) return;
+  tx({ type: 'signal', data: { n: me.offerId, seen: {
+    fps: d('framesDecoded') / secs, freezes: d('freezeCount'), frozen: d('totalFreezesDuration'), dropped: d('framesDropped'),
+    decode: d('framesDecoded') ? d('totalDecodeTime') / d('framesDecoded') * 1000 : 0,
+    delay: d('jitterBufferEmittedCount') ? d('jitterBufferDelay') / d('jitterBufferEmittedCount') * 1000 : 0,
+    hidden: Number(document.hidden)
+  } } });
+}, 2000);
+
+// ---------- som junto com a imagem ----------
+// O Chrome sabe sincronizar, mas devagar: depois de uma queda da conexão, a imagem voltava ao
+// normal na hora e o som ficava atrasado por mais de 10 segundos. Aqui o som chega o quanto antes,
+// e um atraso ajustável segura ele até a imagem do mesmo instante.
+const SYNC_STEP = 500;
+const SYNC_MIN = 0.04; // segundos; menos que isso não se percebe
+const SYNC_MAX = 5;
+const AUDIO_HOLD = 300; // ms guardados contra falhas, no máximo; mais que isso demoraria a soltar
+let waits = null, heldAudio = 0;
+// quanto cada um esperou desde a última medição, em segundos, da chegada até ficar pronto
+function waited(now, was) {
+  const count = now.jitterBufferEmittedCount - was.jitterBufferEmittedCount;
+  if (!(count > 0)) return null;
+  const frames = now.framesDecoded - was.framesDecoded;
+  return (now.jitterBufferDelay - was.jitterBufferDelay) / count + (frames > 0 ? (now.totalDecodeTime - was.totalDecodeTime) / frames : 0);
+}
+setInterval(async () => {
+  const me = pc;
+  if (!me || !srcNode || me.connectionState !== 'connected') return;
+  const s = { of: me };
+  (await me.getStats()).forEach(r => { if (r.type === 'inbound-rtp') s[r.kind] = r; });
+  if (pc !== me || !s.audio || !s.video) return;
+  const was = waits;
+  waits = s;
+  if (!was || was.of !== me) { heldAudio = me.reserve; return; }
+  const image = waited(s.video, was.video), heard = waited(s.audio, was.audio);
+  if (image === null || heard === null) return; // parou de chegar
+  // o som guarda quase o mesmo que a imagem, para aguentar os mesmos engasgos
+  const want = Math.max(me.reserve, Math.round(Math.min(image * 800, AUDIO_HOLD)));
+  if (Math.abs(want - heldAudio) > 40) hold('audio', heldAudio = want);
+  // os dois saem juntos e vêm pelo mesmo caminho: a diferença é só a espera aqui
+  const target = Math.min(Math.max(image - heard - actx.baseLatency - (actx.outputLatency || 0), 0), SYNC_MAX);
+  if (Math.abs(target - wait.delayTime.value) > SYNC_MIN) shift(target);
+}, SYNC_STEP);
+// muda o atraso no meio de um silêncio curtinho, para não estalar
+function shift(target) {
+  const t = actx.currentTime, full = volume();
+  gain.gain.cancelScheduledValues(t);
+  gain.gain.setTargetAtTime(0, t, 0.005);
+  wait.delayTime.setValueAtTime(target, t + 0.025);
+  gain.gain.setTargetAtTime(full, t + 0.03, 0.005);
 }
 
 // ---------- som ----------
 // O vídeo fica mudo; o som sai pelo Web Audio, que permite passar de 100%
 let muted = false;
 $('slider').value = localStorage.getItem('peagate-volume') || 100;
+const volume = () => (muted ? 0 : Number($('slider').value) / 100);
 function applyVol() {
   const p = Number($('slider').value);
   $('pct').textContent = muted ? 'Mudo' : p + '%';
   $('pct').classList.toggle('boost', p > 100 && !muted);
   $('vol').classList.toggle('muted', muted || !p);
-  if (gain) gain.gain.value = muted ? 0 : p / 100;
+  if (!gain) return;
+  gain.gain.cancelScheduledValues(actx.currentTime);
+  gain.gain.value = volume();
 }
 function toggleMute() { muted = !muted; applyVol(); }
 
@@ -178,7 +259,9 @@ function initAudio() {
   if (srcNode) srcNode.disconnect();
   srcNode = actx.createMediaStreamSource(s);
   gain = gain || actx.createGain();
-  srcNode.connect(gain);
+  wait = wait || actx.createDelay(SYNC_MAX);
+  srcNode.connect(wait);
+  wait.connect(gain);
   gain.connect(actx.destination);
   applyVol();
   sound.hidden = true;

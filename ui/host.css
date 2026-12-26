@@ -98,6 +98,7 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .field>:last-child{color:var(--text);font-size:15px}
 #pickSource{height:40px;display:flex;align-items:center;gap:9px;padding:0 12px;text-align:left}
 #pickSource span{overflow:hidden;text-overflow:ellipsis}
+#presetHint{margin:-4px 0 18px}
 .soundbox{height:40px;display:flex;align-items:center;gap:10px;white-space:nowrap}
 .go{display:flex;align-items:center;gap:18px}
 #start{min-height:50px;padding:0 26px;font-size:17px;border-radius:10px}

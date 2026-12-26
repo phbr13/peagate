@@ -150,10 +150,10 @@ Confira se ele está com o Radmin VPN ligado e na mesma rede que você, e se o l
 Ele precisa adicionar o seu IP no Peagate dele e estar com o programa aberto.
 
 **A transmissão está travando**<br>
-Em **Qualidade**, escolha **Equilibrada** ou **Leve**. Cada pessoa que assiste usa mais um pouco da sua internet.
+Em **Qualidade**, escolha **Internet lenta**. Cada pessoa que assiste usa mais um pouco da sua internet.
 
 **Meu amigo não vê a imagem**<br>
-Em **Configurações**, troque o **Formato do vídeo**.
+Em **Configurações**, ative o **modo desenvolvedor** e troque o **Formato do vídeo**.
 
 **Quem está na chamada ouve a própria voz**<br>
 Em **Configurações**, deixe desligado **Compartilhar o áudio do Discord**.
@@ -166,12 +166,12 @@ No Windows, abra **Configurações > Aplicativos**, procure o Peagate e clique e
 
 ## Como funciona por dentro
 
-O Peagate é feito em [Electron](https://www.electronjs.org/), com JavaScript puro na interface e um pequeno programa em C++ para o áudio.
+O Peagate é feito em [Electron](https://www.electronjs.org/), com JavaScript puro na interface e dois pequenos programas em C++, um para a imagem e um para o áudio.
 
 ```mermaid
 flowchart LR
   subgraph A[PC de quem transmite]
-    T[Captura da tela] --> P[Peagate]
+    T[videocap.exe<br>imagem da tela] --> P[Peagate]
     S[audiocap.exe<br>som do PC] --> P
   end
   subgraph B[PC de quem assiste]
@@ -181,7 +181,8 @@ flowchart LR
   P <-- página e sinalização<br>HTTP e WebSocket --> N
 ```
 
-- **Transmissão.** Vai de um PC para o outro por WebRTC, pela rede do Radmin VPN, sem servidor do Peagate no meio. Cada pessoa que assiste tem a própria conexão, então o envio cresce com o público. O formato pode ser H.264, H.265, VP9, AV1 ou VP8. Ao começar, o Peagate mede a internet com rajadas curtas para chegar logo na qualidade escolhida.
+- **Transmissão.** Vai de um PC para o outro por WebRTC, sem servidor do Peagate no meio. Se os dois estão na mesma rede, vai direto; se não, pela rede do Radmin VPN. Cada pessoa que assiste tem a própria conexão, então o envio cresce com o público. O formato pode ser H.264, H.265, VP9, AV1 ou VP8. Ao começar, o Peagate mede a internet com rajadas curtas para chegar logo na qualidade escolhida.
+- **Imagem.** O `videocap.exe` captura o monitor ou a janela com o Windows Graphics Capture e entrega cada quadro pela placa de vídeo. Se ele não funcionar no seu PC, o Peagate usa a captura do Chrome, que pode entregar menos quadros.
 - **Áudio.** O `audiocap.exe` usa a captura por processo do Windows (WASAPI) para pegar o som do PC sem o Discord e sem o próprio Peagate.
 - **Página de quem assiste.** O Peagate abre um servidor local na porta 8080, ou na próxima livre. Ele entrega a página e combina a conexão. O link leva um código que muda a cada abertura.
 - **Amigos no ar.** Enquanto está aberto, o Peagate manda um aviso por UDP, na porta 45899, só para os IPs da sua lista de amigos.
@@ -194,6 +195,8 @@ flowchart LR
 | `src/` | Servidor, amigos, avisos na rede, captura de tela e de som, atualizações |
 | `ui/` | A janela do app (`host.html`, `host.css`, `js/`) e a página de quem assiste (`viewer.html`) |
 | `sounds/` | Os sons dos avisos |
+| `preload.js` | Leva a imagem capturada até a janela do app |
+| `videocap.cpp` | A captura da tela |
 | `audiocap.cpp` | A captura do som do PC |
 | `build/` | O instalador |
 
@@ -235,10 +238,11 @@ npm start
 
 Para gerar o instalador, use `npm run build`. Ele fica em `dist/`.
 
-O `audiocap.exe` já vem pronto. Se mudar o `audiocap.cpp`, recompile no MSYS2 (MinGW64):
+O `audiocap.exe` e o `videocap.exe` já vêm prontos. Se mudar o `audiocap.cpp` ou o `videocap.cpp`, recompile no MSYS2 (MinGW64):
 
 ```
 g++ -O2 -s -static -o audiocap.exe audiocap.cpp -lole32 -luuid
+g++ -O2 -s -static -o videocap.exe videocap.cpp -ld3d11 -ldxgi -lruntimeobject -lwinmm -luuid -lole32
 ```
 
 </details>

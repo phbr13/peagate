@@ -1,24 +1,51 @@
 // Som do PC: o audiocap.exe captura, o programa repassa e aqui vira uma faixa da transmissão.
+// O som chega aos poucos e passa por uma fila. Se ela só enchesse, qualquer engasgo viraria atraso
+// até o fim da transmissão (medimos 200 ms). Então, a cada 2 s, o que sobrou nela o tempo todo sai:
+// se for muito, com um corte; se for pouco, tocando 0,5% mais rápido, o que ninguém percebe.
 const WORKLET = `
+const START = 960, SPARE = 480, CUT = 2400, LONG = 9600, CHECK = 96000; // amostras; 48 = 1 ms
 class PCM extends AudioWorkletProcessor {
   constructor() {
     super();
     this.q = []; this.n = 0; this.cur = null; this.pos = 0;
+    this.on = false; this.low = Infinity; this.seen = 0; this.faster = 0; this.part = 0;
     this.port.onmessage = e => {
       const d = new Int16Array(e.data);
       this.q.push(d); this.n += d.length / 2;
-      while (this.n > 9600) this.n -= this.q.shift().length / 2; // atrasou mais de 200 ms: alcança
+      if (this.n > LONG) this.skip(this.n - START);
     };
   }
-  process(inputs, [[L, R]]) {
-    for (let i = 0; i < L.length; i++) {
-      if (!this.cur || this.pos >= this.cur.length) {
-        this.cur = this.q.shift() || null; this.pos = 0;
-        if (this.cur) this.n -= this.cur.length / 2;
-      }
-      L[i] = this.cur ? this.cur[this.pos++] / 32768 : 0;
-      R[i] = this.cur ? this.cur[this.pos++] / 32768 : 0;
+  // anda uma amostra; false = a fila acabou
+  step() {
+    if (this.cur) { this.pos += 2; this.n--; }
+    while (!this.cur || this.pos >= this.cur.length) {
+      this.cur = this.q.shift() || null; this.pos = 0;
+      if (!this.cur) { this.n = 0; return false; }
     }
+    return true;
+  }
+  skip(count) {
+    while (count-- > 0 && this.step());
+    this.low = Infinity;
+  }
+  check() {
+    const extra = this.low - SPARE;
+    if (extra > CUT) this.skip(extra);
+    this.faster = extra > SPARE / 2 && extra <= CUT ? 0.005 : 0;
+    this.low = Infinity; this.seen = 0;
+  }
+  process(inputs, [[L, R]]) {
+    if (!this.on && this.n >= START) this.on = this.cur ? true : this.step(); // folga contra engasgos
+    for (let i = 0; i < L.length && this.on; i++) {
+      L[i] = this.cur[this.pos] / 32768;
+      R[i] = this.cur[this.pos + 1] / 32768;
+      this.part += this.faster;
+      if (this.part >= 1) { this.part--; this.on = this.step(); }
+      if (this.on) this.on = this.step();
+    }
+    this.low = Math.min(this.low, this.n);
+    this.seen += L.length;
+    if (this.seen >= CHECK) this.check();
     return true;
   }
 }

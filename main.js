@@ -5,6 +5,9 @@ const path = require('path');
 
 // Deixa o WebRTC usar o IP real (o do Radmin) em vez de nomes .local
 app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
+// O codificador da placa de vídeo passa um pouco dos Mbps pedidos e, para compensar, o Chrome
+// joga quadros fora: numa imagem de jogo, 30 fps viravam 17. Quem segura os Mbps é o speed.js.
+app.commandLine.appendSwitch('force-fieldtrials', 'WebRTC-FrameDropper/Disabled/');
 
 // Opções de desenvolvimento, para testar uma segunda cópia sem atrapalhar a que está aberta:
 // PEAGATE_PORT=8081  PEAGATE_NO_ANNOUNCE=1  PEAGATE_USERDATA=C:\pasta\de\teste
@@ -15,6 +18,7 @@ const store = require('./src/store');
 const discovery = require('./src/discovery');
 const sources = require('./src/sources');
 const capture = require('./src/capture');
+const videocap = require('./src/videocap');
 const server = require('./src/server');
 const updater = require('./src/updater');
 
@@ -26,7 +30,7 @@ function openOutside(url) {
   if (/^https?:\/\//i.test(url)) shell.openExternal(url);
 }
 function openWindow() {
-  win = new BrowserWindow({ width: 1180, height: 800, minWidth: 720, minHeight: 540, autoHideMenuBar: true, backgroundColor: '#111112', icon: path.join(__dirname, 'icon.ico') });
+  win = new BrowserWindow({ width: 1180, height: 800, minWidth: 720, minHeight: 540, autoHideMenuBar: true, backgroundColor: '#111112', icon: path.join(__dirname, 'icon.ico'), webPreferences: { preload: path.join(__dirname, 'preload.js') } });
   const home = `http://localhost:${state.port}/host.html`;
   win.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: 'deny' }; });
   // e também não pode trocar a página do app por outra
@@ -40,6 +44,7 @@ function start() {
     const video = await sources.current();
     callback(video ? { video } : null); // null = recusa
   });
+  videocap.listen(() => win);
   store.load();
   discovery.start();
   updater.start();
