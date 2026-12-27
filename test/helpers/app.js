@@ -124,7 +124,7 @@ async function openApp({ port, dir, friends, sound = false, env = {} }) {
   app.kill = () => { app.disconnect?.(); child.kill(); };
   app.close = async () => { app.kill(); await child.done; removeDir(data); };
 
-  try { await app.attach(); } catch (e) { app.kill(); throw new Error(e.message + '\n' + log); }
+  try { await app.attach(); } catch (e) { app.kill(); throw new Error(e.message + '\n' + log, { cause: e }); }
   return app;
 }
 

@@ -10,7 +10,7 @@ const { state, inviteLink } = require('./state');
 const store = require('./store');
 const discovery = require('./discovery');
 const sources = require('./sources');
-const capture = require('./capture');
+const audiocap = require('./audiocap');
 const updater = require('./updater');
 
 const ROOT = path.join(__dirname, '..');
@@ -157,16 +157,16 @@ function setLive(live) {
 }
 function hostGone() {
   host = null;
-  capture.stop();
+  audiocap.stop();
   setLive(false);
   viewers.forEach(v => send(v.ws, { type: 'ended' })); // eles tentam voltar sozinhos
 }
 
 const HOST_MESSAGES = {
-  'audio-start': m => capture.start(m.discord === true,
+  'audio-start': m => audiocap.start(m.discord === true,
     pcm => { if (host && host.readyState === 1) host.send(pcm); },
     text => send(host, { type: 'audio-info', text })),
-  'audio-stop': () => capture.stop(),
+  'audio-stop': () => audiocap.stop(),
   live: () => setLive(true),
   stopped: () => {
     setLive(false);

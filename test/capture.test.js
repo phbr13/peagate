@@ -8,8 +8,10 @@ before(async () => { [app, win] = await Promise.all([openApp({ port: 18400 }), o
 after(() => Promise.all([app?.close(), win?.close()]));
 
 const captures = () => app.children('videocap.exe').length;
-const choose = test => app.ev(`getJson('/sources').then(l => { const s = l.find(${test}); return chooseSource({ id: s.id, name: s.name }); })`);
-const chooseWindow = () => choose(`s => s.name === '${win.name}'`);
+const find = test => app.ev(`getJson('/sources').then(l => { const s = l.find(${test}); return { id: s.id, name: s.name }; })`);
+const choose = source => app.ev(`chooseSource(${JSON.stringify(source)})`);
+let winSource;
+const chooseWindow = async () => choose(winSource ||= await find(`s => s.name === '${win.name}'`));
 const chooseMonitor = () => app.ev("post('/source', {}).then(refreshSource)");
 // conta os quadros que chegam em 2 s e o tamanho do último
 const frames = () => app.ev(`(async () => {
@@ -35,22 +37,25 @@ const stillIsWindow = `(async () => {
   return r > 200 && g < 60 && b < 60;
 })()`;
 
+// uma janela aberta que não responde faz o Windows levar 3 s em cada foto: nada aqui conta segundos
 test('a foto mostra a tela escolhida, mesmo se outra chegar atrasada', async () => {
+  const monitor = await find('s => s.screen');
   await chooseWindow();
-  await app.until(stillIsWindow);
-  await app.ev("window.photos = 0; window.late = 0; { const own = fetch; window.fetch = async (u, o) => { const r = await own(u, o); if (String(u).includes('thumb')) { photos++; const wait = late; late = 0; await new Promise(done => setTimeout(done, wait)); } return r; }; } 1");
-  await app.ev('late = 1500');
-  await choose('s => s.screen');
-  await until(() => app.ev('photos === 1'), 'a foto do monitor');
+  await app.until(stillIsWindow, 20000);
+  await app.ev("window.asked = 0; window.photos = 0; window.hold = true; { const own = fetch; window.fetch = async (u, o) => { if (String(u).includes('thumb')) asked++; const r = await own(u, o); if (String(u).includes('thumb')) { const wait = hold; hold = false; if (wait) await new Promise(done => { window.release = done; }); photos++; } return r; }; } 1");
+  await choose(monitor);
+  await app.until('!!window.release'); // a foto do monitor está pronta, mas ainda não chegou
   await chooseWindow();
-  await sleep(2500);
+  await app.until('photos === 1', 20000);
+  await app.ev('release()');
+  await app.until('photos === 2');
+  await sleep(300);
   assert.equal(await app.ev(stillIsWindow), true);
 });
 test('voltar várias vezes seguidas para o app tira uma foto só', async () => {
-  await app.ev('stillAt = 0; photos = 0');
+  await app.ev('stillAt = 0; asked = 0');
   for (let i = 0; i < 5; i++) { await app.ev("window.dispatchEvent(new Event('focus')); 1"); await sleep(200); }
-  await sleep(800);
-  assert.equal(await app.ev('photos'), 1);
+  assert.equal(await app.ev('asked'), 1);
 });
 test('janela minimizada: mantém a escolha e explica, sem mostrar o monitor', async () => {
   await win.tell('minimize');

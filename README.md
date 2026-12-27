@@ -236,13 +236,14 @@ npm start
 - `PEAGATE_USERDATA`: outra pasta para amigos e configurações.
 - `PEAGATE_NO_ANNOUNCE`: não avisa os seus amigos que você está no ar.
 
-Antes de enviar uma mudança, rode os testes, que levam cerca de um minuto:
+Antes de enviar uma mudança, confira o código e rode os testes, que levam cerca de um minuto:
 
 ```powershell
+npm run lint
 npm test
 ```
 
-Eles abrem o app várias vezes, sem som e fora da tela. O Radmin não precisa estar ligado, mas o PC precisa estar em uma rede.
+Os testes abrem o app várias vezes, sem som e fora da tela. O Radmin não precisa estar ligado, mas o PC precisa estar em uma rede.
 
 Para gerar o instalador, use `npm run build`. Ele fica em `dist/`.
 

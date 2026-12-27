@@ -1,5 +1,5 @@
 // Imagem da tela. Quem captura é o videocap.exe, que entrega cada quadro pela placa de vídeo,
-// sem passar pela memória. Daqui ele segue para a janela do app (preload.js e capture.js).
+// sem passar pela memória. Daqui ele segue para a janela do app (preload.js e ui/js/capture.js).
 // Se algo falhar, a janela usa a captura do próprio Chrome.
 const fs = require('fs');
 const { spawn } = require('child_process');
