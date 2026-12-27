@@ -1,6 +1,7 @@
 // Servidor local: entrega as páginas, atende a janela do app e liga quem transmite
 // a quem assiste. O vídeo não passa por aqui, vai direto de um PC para o outro (WebRTC).
 const http = require('http');
+const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
@@ -119,6 +120,8 @@ async function answer(req, res) {
   const data = await fs.promises.readFile(path.join(ROOT, f));
   res.setHeader('Content-Type', TYPES[path.extname(f)]);
   res.setHeader('Cache-Control', 'no-store');
+  // a página do amigo roda aqui dentro e não pode abrir uma cópia do app dentro dela
+  if (f === 'ui/host.html') res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
   res.end(data);
 }
 const server = http.createServer((req, res) => {
@@ -177,7 +180,8 @@ const HOST_MESSAGES = {
   }
 };
 function onHost(ws) {
-  if (host) hostGone(); // a página recarregou antes de a conexão antiga cair
+  // só existe uma janela. Se a página recarregou antes de a conexão antiga cair, ela tenta de novo
+  if (host) return ws.close();
   host = ws;
   viewers.forEach((v, id) => send(ws, { type: 'viewer-join', id, name: v.name, ip: v.ip, self: isSelf(v.ip) }));
   ws.on('message', raw => {
@@ -226,13 +230,38 @@ wss.on('connection', (ws, req) => {
   if (isApp(req)) onHost(ws); else ws.close();
 });
 
+// ---- abrir a porta ----
+// O Windows deixa outro programa usar a mesma porta só no localhost, e a nossa janela abriria a
+// página dele. Por isso o localhost também é reservado, e tudo que chega ali vai para o servidor.
+const LOCALHOST = ['127.0.0.1', '::1'];
+const TAKEN = ['EADDRINUSE', 'EACCES']; // em uso, ou reservada pelo Windows
+const NO_ADDRESS = ['EADDRNOTAVAIL', 'EAFNOSUPPORT']; // IPv6 desligado neste PC
+
+const listen = (s, host) => new Promise((resolve, reject) => {
+  s.once('error', reject);
+  s.listen(state.port, host, () => { s.off('error', reject); resolve(); });
+});
+async function openPort() {
+  const open = [];
+  try {
+    await listen(server, '0.0.0.0');
+    open.push(server);
+    for (const host of LOCALHOST) {
+      const s = net.createServer(socket => server.emit('connection', socket));
+      try { await listen(s, host); } catch (e) { if (NO_ADDRESS.includes(e.code)) continue; throw e; }
+      open.push(s);
+    }
+  } catch (e) {
+    open.forEach(s => s.close());
+    if (!TAKEN.includes(e.code) || state.port >= LAST_PORT) throw e;
+    state.port++;
+    return openPort();
+  }
+  open.forEach(s => s.on('error', e => console.error('servidor:', e.message)));
+}
 function start(onReady, onFail) {
-  wss.on('error', () => {}); // repassa os erros do servidor, tratados logo abaixo
-  server.on('error', e => {
-    if (e.code === 'EADDRINUSE' && state.port < LAST_PORT) return server.listen(++state.port, '0.0.0.0');
-    onFail(e);
-  });
-  server.listen(state.port, '0.0.0.0', onReady);
+  wss.on('error', () => {}); // repassa os erros do servidor, tratados em openPort
+  openPort().then(onReady, onFail);
 }
 
 module.exports = { start };

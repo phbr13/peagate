@@ -43,6 +43,8 @@ function createScreen(ip, link) {
 
   const frame = el('iframe', 'screenframe');
   frame.dataset.tab = key;
+  // a página vem do PC do amigo: sem abrir janelas, baixar arquivos nem trocar a página do app
+  frame.sandbox = 'allow-scripts allow-same-origin allow-forms';
   frame.allow = 'autoplay; fullscreen; picture-in-picture';
   frame.src = link;
   $('screens').append(frame);

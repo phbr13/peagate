@@ -185,13 +185,14 @@ async function onSignal({ from, data }) {
   const pc = peers.get(from);
   if (!pc || !data || data.n !== pc.offerId) return;
   if (data.seen) return noteSeen(pc, data.seen);
-  if (data.ice) return pc.route.offer(data.ice, () => pc.addIceCandidate(data.ice).catch(() => {}));
-  if (!data.sdp) return;
+  // vem da rede: o que não tem o formato certo é ignorado
+  if (data.ice) return typeof data.ice.candidate === 'string' && pc.route.offer(data.ice, () => pc.addIceCandidate(data.ice).catch(() => {}));
+  if (!data.sdp || typeof data.sdp.sdp !== 'string') return;
   try {
     await applyAnswer(pc, mungeAnswer(withRoute(data.sdp.sdp)));
     pc.route.answered();
     await applyParams(pc);
-  } catch (e) { if (peers.get(from) === pc) throw e; }
+  } catch (e) { console.error('resposta de quem assiste:', e.message); } // saiu no meio, ou mandou algo inválido
 }
 
 // ---------- estatísticas por espectador ----------
