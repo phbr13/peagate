@@ -80,4 +80,7 @@ function listen(getWindow) {
   ipcMain.on('capture-fps', (e, id, fps) => { if (isApp(e) && Number(fps) > 0) tell(id, 'FPS ' + Number(fps)); });
 }
 
-module.exports = { listen };
+// a janela recarregou ou travou: quem recebia os quadros não existe mais
+const stopAll = () => [...running.keys()].forEach(stop);
+
+module.exports = { listen, stopAll };

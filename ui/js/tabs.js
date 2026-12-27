@@ -57,11 +57,17 @@ function openScreen(ip, link) {
     screenTabs.set(ip, s);
     show('watching', true);
     play('enter');
-  } else if (s.link !== link) { // o amigo reabriu o Peagate: o link mudou
+  } else if (s.link !== link || s.over) { // o amigo reabriu o Peagate, ou tirou você
+    s.over = false;
     s.link = s.frame.src = link;
   }
   switchTab(s.key);
 }
+// a página do amigo conta quando acabou para você (true) ou quando está entrando de novo (false)
+window.addEventListener('message', ({ source, data }) => {
+  if (!data || typeof data.over !== 'boolean') return;
+  for (const s of screenTabs.values()) if (s.frame.contentWindow === source) s.over = data.over;
+});
 function closeScreen(ip) {
   const s = screenTabs.get(ip);
   if (!s) return;

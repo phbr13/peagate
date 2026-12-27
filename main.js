@@ -39,7 +39,21 @@ function openWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: 'deny' }; });
   // e também não pode trocar a página do app por outra
   win.webContents.on('will-navigate', e => { if (e.url !== home) e.preventDefault(); });
+  win.webContents.on('did-navigate', videocap.stopAll);
+  win.webContents.on('render-process-gone', (_, { reason }) => {
+    if (reason !== 'clean-exit') reopen(home, reason);
+  });
   win.loadURL(home);
+}
+// a janela travou (falha da placa de vídeo, falta de memória): abre de novo, mas não sem fim
+const MAX_CRASHES = 3, CRASH_TIME = 60000;
+let crashes = [];
+function reopen(home, reason) {
+  console.error('a janela travou:', reason);
+  crashes = [...crashes.filter(t => Date.now() - t < CRASH_TIME), Date.now()];
+  if (crashes.length <= MAX_CRASHES) return win.loadURL(home + '?travou');
+  dialog.showErrorBox('Peagate', 'O Peagate travou várias vezes seguidas e vai fechar. Tente abrir de novo.');
+  app.quit();
 }
 
 function start() {

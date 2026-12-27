@@ -39,6 +39,7 @@ button:hover{background:var(--amber-hi)}
 <div id="s" class="screen" hidden>
   <img src="/logo.png" alt="">
   <p id="stxt" role="status"></p>
+  <button id="again" hidden>Entrar de novo</button>
 </div>
 
 <div id="join" class="screen" hidden>
@@ -72,11 +73,14 @@ let audioOn = false, actx, gain, wait, srcNode;
 // pessoa foi tirada ou bloqueada, ou quando o link não vale mais.
 let finalState = false, notAllowed = false, retries = 0;
 const FINAL = {
-  kicked: 'Você foi tirado da transmissão. Para voltar, abra o link de novo.',
+  kicked: 'Você foi tirado da transmissão.',
   banned: 'Você foi bloqueado nesta transmissão.',
   badtoken: 'Este link não vale mais. Peça um novo para quem está transmitindo.',
-  'already-connected': 'Você já está assistindo em outra aba ou janela. Feche esta.'
+  'already-connected': 'Você já está assistindo em outra aba ou janela.'
 };
+const CAN_RETURN = ['kicked', 'already-connected'];
+// dentro do Peagate, avisa a janela, para o botão Assistir abrir esta página de novo
+const tellApp = over => { if (parent !== window) parent.postMessage({ over }, '*'); };
 const ON_MESSAGE = {
   joined() { retries = 0; say('Você entrou. A tela aparece aqui quando a transmissão começar.'); },
   signal(m) { chain = chain.then(() => handle(m.data)).catch(console.error); },
@@ -97,6 +101,8 @@ function connect(name) {
     finalState = true;
     drop();
     say(FINAL[m.type]);
+    $('again').hidden = !CAN_RETURN.includes(m.type);
+    tellApp(true);
   };
   sock.onclose = () => {
     if (finalState) return;
@@ -326,6 +332,7 @@ $('jform').onsubmit = e => {
   if (name) enter(name); else $('nome').focus();
 };
 sound.onclick = () => { audioOn = true; initAudio(); };
+$('again').onclick = () => { tellApp(false); location.reload(); };
 // quem já tem apelido na lista de amigos entra direto, sem dizer o nome
 fetch('/whoami').then(r => r.json()).catch(() => ({})).then(d => {
   if (d.self || d.nickname) return enter(d.self ? 'Você' : d.nickname);
