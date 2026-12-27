@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const { ROOT, tempDir, removeDir, writeJson } = require('./helpers/app');
 
 // pega uma função pelo nome no arquivo, porque só o programa a usa
@@ -86,4 +87,40 @@ test('a conferência antes de publicar barra o que daria errado', async t => {
     expect(1, /diferente da do GitHub/);
   });
   await t.test('sem falar com o GitHub', () => { git(mine, 'remote', 'set-url', 'origin', path.join(dir, 'nada')); expect(1, /Não consegui falar/); });
+});
+
+// ---- limite dos Mbps (ui/js/speed.js) ----
+// roda as contas de verdade contra uma rede calculada, medindo a cada 0,7 s por 5 minutos.
+// capacity: kbps que passam; hiccups: engasgos próprios da conexão, a cada 4 a 6 s
+function sendOver({ capacity = Infinity, hiccups = false }) {
+  const page = vm.createContext({ performance, setInterval() {}, qp: () => ({ kbps: 20000 }), peers: new Map() });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'ui/js/speed.js'), 'utf8'), page);
+  const { findFloor, findWall } = vm.runInContext('({ findFloor, findWall })', page);
+  const s = { floor: 0, seen: [], rtts: [], measured: 0, flow: [], losing: false, best: 0, hold: 0, wall: 0, rates: [], hitAt: -Infinity, patience: 8000, wallNext: 0, wallStep: 0, tried: false, hits: [], own: null };
+  let seed = 11, bytes = 0, sent = 0, lost = 0, next = 4000, rate = 6000;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, rates = [];
+  for (let t = 700; t < 300000; t += 700) {
+    rate = Math.min(rate * 1.15, s.wall || Infinity, 20000);
+    const kbps = rate * (0.92 + random() * 0.16), packets = kbps * 0.7 / 8 / 1.2;
+    let loss = Math.max(0, 1 - capacity / kbps);
+    if (hiccups && t > next) { loss = Math.min(1, loss + 0.15 + random() * 0.15); next = t + 4000 + random() * 2000; }
+    bytes += kbps * 87.5; sent += packets; lost += packets * loss;
+    findFloor(s, { timestamp: t, bytesSent: bytes, packetsSent: sent }, { roundTripTimeMeasurements: t, roundTripTime: 0.04, packetsLost: lost }, t);
+    findWall(s, t);
+    rates.push(rate);
+  }
+  const last = rates.slice(-170); // os dois últimos minutos
+  return { mean: last.reduce((a, b) => a + b) / last.length, max: Math.max(...last) };
+}
+test('engasgos da própria conexão não derrubam a qualidade com o tempo', () => {
+  const good = sendOver({ hiccups: true });
+  assert.ok(good.mean > 15000, `com folga: ${good.mean}`);
+  const weak = sendOver({ hiccups: true, capacity: 5000 });
+  assert.ok(weak.mean > 3500 && weak.mean < 5500, `fraca e com engasgos: ${weak.mean}`);
+});
+test('em internet fraca, o limite continua segurando', () => {
+  for (const capacity of [3000, 5000]) {
+    const { mean, max } = sendOver({ capacity });
+    assert.ok(mean > capacity * 0.8 && mean < capacity && max < capacity * 1.25, `${capacity}: média ${mean}, máximo ${max}`);
+  }
 });
