@@ -133,6 +133,7 @@ document.documentElement.dataset.theme = loadSaved('prefs').theme || 'padrao';
         <div class="top"><h2>Avisos</h2></div>
         <label class="opt"><span>Alguém entrou ou saiu da minha transmissão</span><input class="switch" type="checkbox" data-pref="notifyJoin"></label>
         <label class="opt"><span>Um amigo começou a transmitir</span><input class="switch" type="checkbox" data-pref="notifyFriend"></label>
+        <label class="opt"><span>Perguntar antes de fechar o Peagate<small>Só durante uma transmissão, para um clique errado não derrubar quem assiste.</small></span><input class="switch" type="checkbox" data-pref="confirmClose"></label>
         <label class="opt"><span>Sons dos avisos<small>Um som curto para cada coisa que acontece. Quem assiste à sua tela não ouve.</small></span><input class="switch" type="checkbox" data-pref="sounds"></label>
         <label class="opt"><span>Animações<small>Os movimentos rápidos dos avisos e do portão ao começar a transmitir.</small></span><input class="switch" type="checkbox" data-pref="anim"></label>
       </section>
@@ -238,7 +239,7 @@ document.documentElement.dataset.theme = loadSaved('prefs').theme || 'padrao';
           <li>Clique em <b>Começar a transmitir</b>.</li>
           <li>Copie o link e mande para os seus amigos. Eles assistem pelo navegador, sem instalar o Peagate.</li>
         </ol>
-        <p class="hint">O link muda toda vez que você abre o Peagate. Se fechar o programa, mande o link novo. Fechar também encerra a transmissão, então ele pergunta antes.</p>
+        <p class="hint">O link muda toda vez que você abre o Peagate. Se fechar o programa, mande o link novo. Fechar também encerra a transmissão, então ele pergunta antes. Dá para desligar essa pergunta em <b>Configurações</b>.</p>
       </section>
 
       <section id="g-watch">

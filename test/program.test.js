@@ -42,6 +42,10 @@ test('cada monitor tem um nome, e o principal é o mesmo do botão', () => {
   assert.deepEqual([...names([{ id: 'a' }]).values()], ['Monitor principal']);
   assert.deepEqual([...names([{ id: 'a' }, { id: 'b', main: true }, { id: 'c' }]).values()], ['Monitor 2', 'Monitor principal', 'Monitor 3']);
 });
+test('foto que veio vazia conta como sem foto', () => {
+  const photo = pull('src/sources.js', 'photo')(), of = empty => ({ thumbnail: { isEmpty: () => empty, toDataURL: () => 'data:image/png;base64,' + (empty ? '' : 'x') } });
+  assert.deepEqual([photo(of(true)), photo(of(false))], [undefined, 'data:image/png;base64,x']);
+});
 
 test('a conferência antes de publicar barra o que daria errado', async t => {
   const dir = tempDir(), mine = path.join(dir, 'meu'), origin = path.join(dir, 'github'), friend = path.join(dir, 'colaborador');

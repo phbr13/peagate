@@ -45,7 +45,7 @@ window.onerror = m => sayTrouble(m);
 window.onunhandledrejection = e => sayTrouble(String(e.reason && e.reason.message || e.reason));
 
 // ---------- preferências ----------
-const prefs = { theme: 'padrao', audio: true, discord: false, preview: true, notifyJoin: true, notifyFriend: true, sounds: true, anim: true, dev: false };
+const prefs = { theme: 'padrao', audio: true, discord: false, preview: true, notifyJoin: true, notifyFriend: true, sounds: true, confirmClose: true, anim: true, dev: false };
 Object.assign(prefs, loadSaved('prefs')); // loadSaved e saveSettings: no host.html
 function setPref(k, v) {
   prefs[k] = v;
