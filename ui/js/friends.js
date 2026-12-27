@@ -11,8 +11,16 @@ function watchFriend(ip) {
 }
 
 // ---------- lista ----------
+let toldDamaged = false;
+// muda a lista e conta se não deu para gravar
+async function changeFriend(action, body) {
+  const r = await post('/friends/' + action, body);
+  if (!r.ok) toast(NOT_SAVED);
+}
 async function loadFriends() {
-  const { friends } = await getJson('/friends');
+  const { friends, damaged } = await getJson('/friends');
+  if (damaged && !toldDamaged) toast('Parte da sua lista de amigos estava com defeito. Confira se falta alguém.');
+  toldDamaged = true;
   friendsMap = Object.fromEntries(friends.map(f => [f.ip, f.nickname]));
   friendMutual = Object.fromEntries(friends.map(f => [f.ip, f.mutual]));
   $('friendList').replaceChildren(...friends.map(f => {
@@ -34,7 +42,7 @@ function renderFriendView(li, f) {
     btn(f.nickname ? 'Renomear' : 'Dar um nome', () => renderFriendEdit(li, f), 'quiet sm'),
     btn('Remover', async () => {
       if (!await ask(`Remover ${name} dos seus amigos?`, 'Remover')) return;
-      await post('/friends/remove', { ip: f.ip });
+      await changeFriend('remove', { ip: f.ip });
       loadFriends();
     }, 'quiet danger sm'));
 }
@@ -42,7 +50,7 @@ function renderFriendEdit(li, f) {
   const input = el('input');
   Object.assign(input, { type: 'text', maxLength: 30, value: f.nickname || '', placeholder: 'Nome para ' + f.ip, ariaLabel: 'Nome para ' + f.ip });
   const save = btn('Salvar', async () => {
-    await post('/friends/nickname', { ip: f.ip, nickname: input.value.trim() });
+    await changeFriend('nickname', { ip: f.ip, nickname: input.value.trim() });
     loadFriends();
   }, 'primary sm');
   input.onkeydown = e => {
@@ -105,9 +113,9 @@ $('addFriend').onclick = async () => {
   const input = $('newFriendIp'), ip = input.value.trim();
   if (!ip) return input.focus();
   if (ip === $('ownip').value) return addWarn('Esse é você mesmo, que solitário.');
-  if (!/^26(\.\d{1,3}){3}$/.test(ip)) return addWarn('Os IPs do Radmin começam com 26, como 26.10.20.30.');
+  if (!isRadminIp(ip)) return addWarn('Os IPs do Radmin começam com 26, como 26.10.20.30. Confira os números.');
   if (ip in friendsMap) return addWarn('Esse amigo já está na sua lista.');
-  await post('/friends/add', { ip });
+  await changeFriend('add', { ip });
   input.value = '';
   await loadFriends();
   const li = document.querySelector(`#friendList li[data-ip="${ip}"]`);
@@ -162,7 +170,7 @@ async function setWhitelist(change) {
   renderWhitelist(await r.json());
   list.scrollTop = top;
   if (i >= 0) checks()[i].focus({ preventScroll: true });
-  if (!r.ok) toast('Vale agora, mas não foi possível salvar para a próxima vez.');
+  if (!r.ok) toast(NOT_SAVED);
 }
 $('wlOnly').onchange = () => setWhitelist({ enabled: true });
 $('wlAll').onchange = () => setWhitelist({ enabled: false });

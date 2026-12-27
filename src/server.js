@@ -5,7 +5,7 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
-const { clean, isLocal, isSelf, radminIp } = require('./net');
+const { clean, isLocal, isSelf, radminIp, isRadminIp } = require('./net');
 const { state, inviteLink } = require('./state');
 const store = require('./store');
 const discovery = require('./discovery');
@@ -52,6 +52,11 @@ function changeWhitelist(w) {
   store.saveWhitelist();
 }
 const ipFrom = body => String(body.ip || '').trim();
+// quem já está na lista continua valendo, mesmo com um IP que hoje não seria aceito
+function changeFriend(res, ip, change) {
+  if (!store.friend(ip) && !isRadminIp(ip)) res.statusCode = 400;
+  else if (!store.setFriend(ip, change)) res.statusCode = 500;
+}
 
 const API = {
   'GET /host-info': () => ({ link: inviteLink(), radmin: !!radminIp() }),
@@ -68,12 +73,12 @@ const API = {
   },
 
   'GET /online': () => discovery.online(),
-  'GET /friends': () => ({ ownIp: radminIp(), friends: Object.entries(store.friends()).map(([ip, f]) => ({ ip, ...f })) }),
-  'POST /friends/add': body => { if (ipFrom(body)) store.setFriend(ipFrom(body), {}); },
-  'POST /friends/nickname': body => { if (ipFrom(body)) store.setFriend(ipFrom(body), { nickname: String(body.nickname || '').slice(0, 30) }); },
-  'POST /friends/remove': body => {
+  'GET /friends': () => ({ ownIp: radminIp(), damaged: store.friendsDamaged(), friends: Object.entries(store.friends()).map(([ip, f]) => ({ ip, ...f })) }),
+  'POST /friends/add': (body, res) => changeFriend(res, ipFrom(body), {}),
+  'POST /friends/nickname': (body, res) => changeFriend(res, ipFrom(body), { nickname: String(body.nickname || '').slice(0, 30) }),
+  'POST /friends/remove': (body, res) => {
     const ip = ipFrom(body), w = store.whitelist();
-    store.removeFriend(ip);
+    if (!store.removeFriend(ip)) res.statusCode = 500;
     discovery.forget(ip);
     discovery.announceTo(ip, false);
     changeWhitelist({ ...w, ips: w.ips.filter(x => x !== ip) });

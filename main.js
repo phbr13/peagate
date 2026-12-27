@@ -1,6 +1,6 @@
 // Peagate: abre a janela e liga as partes do programa. Cada parte tem seu arquivo em src/,
 // e o que aparece na tela está em ui/.
-const { app, BrowserWindow, dialog, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
 const path = require('path');
 
 // Deixa o WebRTC usar o IP real (o do Radmin) em vez de nomes .local
@@ -27,6 +27,8 @@ const server = require('./src/server');
 const updater = require('./src/updater');
 
 let win = null;
+// pedido feito pela página do app; as telas dos amigos abrem dentro dela, em iframes
+const isApp = e => !!win && e.senderFrame === win.webContents.mainFrame;
 
 // links que abririam outra janela vão para o navegador, e só se forem sites: a página do
 // amigo roda aqui dentro e não pode abrir programas ou arquivos deste PC
@@ -65,8 +67,10 @@ function start() {
   // a página do amigo só pode usar a tela cheia; sem isto, ela conseguia até abrir programas
   session.defaultSession.setPermissionRequestHandler((_, permission, callback, { isMainFrame }) =>
     callback(permission === 'fullscreen' || isMainFrame && permission !== 'openExternal'));
-  videocap.listen(() => win);
+  videocap.listen(isApp);
   store.load();
+  ipcMain.on('settings-read', e => { e.returnValue = isApp(e) ? store.settings() : {}; });
+  ipcMain.on('settings-save', (e, key, value) => { if (isApp(e)) store.saveSetting(key, value); });
   discovery.start();
   updater.start();
   server.start(openWindow, e => {

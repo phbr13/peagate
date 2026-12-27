@@ -6,8 +6,7 @@ const Q_DEFAULT = {
 };
 const Q_IDS = Object.keys(Q_DEFAULT);
 {
-  let saved = {};
-  try { saved = JSON.parse(localStorage.getItem('peagate-quality')) || {}; } catch {}
+  const saved = loadSaved('quality');
   Q_IDS.forEach(k => {
     $(k).value = saved[k] || Q_DEFAULT[k];
     if (!$(k).value) $(k).value = Q_DEFAULT[k]; // opção que não existe mais
@@ -56,7 +55,7 @@ function setQuality(v) {
 const RECONNECT = ['qCodec', 'qAudio', 'qRoute']; // só mudam refazendo a conexão
 function qualityChanged(changed) {
   if (changed.includes('qCapture')) ownCapture = CAN_CAPTURE;
-  localStorage.setItem('peagate-quality', JSON.stringify(Object.fromEntries(Q_IDS.map(k => [k, $(k).value]))));
+  saveSettings('quality', Object.fromEntries(Q_IDS.map(k => [k, $(k).value])));
   refreshPreset();
   if (!stream) return;
   applyTrackHints();
