@@ -51,7 +51,8 @@ test('a lista tem os programas, sem sobreposições nem o próprio Peagate', asy
 test('a foto mostra a tela escolhida, mesmo se outra chegar atrasada', async () => {
   const monitor = await find('s => s.screen');
   await chooseWindow();
-  await app.until(stillIsWindow, 20000);
+  // com o PC ocupado, a foto pode vir vazia: pede de novo, como ao voltar para o app
+  await app.until(`refreshStill().then(() => ${stillIsWindow})`, 20000);
   await app.ev("window.asked = 0; window.photos = 0; window.hold = true; { const own = fetch; window.fetch = async (u, o) => { if (String(u).includes('thumb')) asked++; const r = await own(u, o); if (String(u).includes('thumb')) { const wait = hold; hold = false; if (wait) await new Promise(done => { window.release = done; }); photos++; } return r; }; } 1");
   await choose(monitor);
   await app.until('!!window.release'); // a foto do monitor está pronta, mas ainda não chegou

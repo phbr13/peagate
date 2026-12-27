@@ -52,14 +52,15 @@ function openWindow() {
 }
 // fechar no ar deixaria todo mundo sem imagem por um clique errado. A atualização já avisou antes
 let asking = false;
+const wantsQuestion = () => (store.settings().prefs || {}).confirmClose !== false; // Configurações
 async function confirmClose(e) {
-  if (!state.live || updater.status.state === 'installing') return;
+  if (!state.live || updater.status.state === 'installing' || !wantsQuestion()) return;
   e.preventDefault();
   if (asking) return;
   asking = true;
   const { response } = await dialog.showMessageBox(win, {
     type: 'question', title: 'Peagate', message: 'Você está transmitindo. Quer fechar mesmo assim?',
-    detail: 'Seus amigos vão parar de ver a sua tela.', buttons: ['Fechar', 'Continuar transmitindo'], defaultId: 1, cancelId: 1, noLink: true
+    detail: 'Seus amigos vão parar de ver a sua tela. Dá para desligar esta pergunta em Configurações.', buttons: ['Fechar', 'Continuar transmitindo'], defaultId: 1, cancelId: 1, noLink: true
   });
   asking = false;
   if (response === 0) win.destroy(); // sem passar por aqui de novo

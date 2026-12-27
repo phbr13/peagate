@@ -43,19 +43,24 @@ function nameMonitors(list) {
   return new Map(list.map(s => [s.id, only || isMain(s) ? 'Monitor principal' : 'Monitor ' + ++n]));
 }
 
+// com o PC ocupado, o Windows às vezes devolve a foto vazia, que apareceria como imagem quebrada
+function photo(src) {
+  return src.thumbnail.isEmpty() ? undefined : src.thumbnail.toDataURL();
+}
+
 module.exports = {
   choose(id, name) { chosen = id ? { id: String(id), name: String(name || '') } : null; },
   current: () => getChosen(),
   // name null = monitor principal; available false = a janela escolhida foi fechada
   async describe(withThumb) {
     const src = await getChosen(withThumb ? { width: 960, height: 540 } : NO_THUMB);
-    return { id: src && src.id, name: chosen && chosen.name, available: !!src, thumb: withThumb && src ? src.thumbnail.toDataURL() : undefined };
+    return { id: src && src.id, name: chosen && chosen.name, available: !!src, thumb: withThumb && src ? photo(src) : undefined };
   },
   async list() {
     const [all, others] = await Promise.all([get(TYPES, { width: 320, height: 180 }), overlays()]);
     const hidden = new Set([...others, ...BrowserWindow.getAllWindows().map(w => windowId(w.getMediaSourceId()))]);
     const monitors = nameMonitors(all.filter(s => s.id.startsWith('screen:')));
     return all.filter(s => monitors.has(s.id) || !hidden.has(windowId(s.id)))
-      .map(s => ({ id: s.id, name: monitors.get(s.id) || s.name, screen: monitors.has(s.id), thumb: s.thumbnail.toDataURL() }));
+      .map(s => ({ id: s.id, name: monitors.get(s.id) || s.name, screen: monitors.has(s.id), thumb: photo(s) }));
   }
 };

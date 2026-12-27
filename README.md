@@ -100,7 +100,7 @@ Abra o Peagate com o Radmin VPN ligado.
 
 Quem está assistindo aparece em **Assistindo agora**. Ali dá para tirar ou bloquear alguém.
 
-> O link muda toda vez que você abre o Peagate. Se fechar o programa, mande o link novo. Fechar também encerra a transmissão, então ele pergunta antes.
+> O link muda toda vez que você abre o Peagate. Se fechar o programa, mande o link novo. Fechar também encerra a transmissão, então ele pergunta antes. Dá para desligar essa pergunta em **Configurações**.
 
 ### 4. Assista à tela de um amigo
 

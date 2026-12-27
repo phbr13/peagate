@@ -127,7 +127,7 @@ async function chooseSource(s) {
 function sourceCard(s, selected) {
   const b = btn('', () => chooseSource(s), 'src' + (selected ? ' on' : ''));
   const img = el('img'), name = el('span', '', s.name || 'Tela');
-  img.src = s.thumb;
+  if (s.thumb) img.src = s.thumb;
   img.alt = '';
   name.title = s.name;
   b.append(img, name);
