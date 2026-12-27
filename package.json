@@ -9,6 +9,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "pretest": "electron --version",
+    "test": "node --test --test-force-exit --test-concurrency=2 --test-timeout=120000 \"test/*.test.js\"",
     "build": "electron-builder --win --publish never",
     "release": "node build/check-release.js && npm run build && gh release create v%npm_package_version% dist/Peagate-Setup.exe dist/Peagate-Setup.exe.blockmap dist/latest.yml --title \"Peagate %npm_package_version%\" --target main --generate-notes"
   },
