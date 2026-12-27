@@ -55,17 +55,19 @@ function saveFriends() {
   } catch (e) { console.error('amigos não foram salvos:', e.message); return false; }
 }
 
-// ---- ajustes da janela: 'prefs' e 'quality' ----
+// ---- ajustes da janela: 'prefs' e 'quality', que são da página, e 'window', o lugar dela ----
 // O localStorage depende da porta: com a 8080 ocupada, tudo voltava ao padrão.
 let settings = {};
 function loadSettings() {
   try {
-    const { prefs, quality } = read('settings.json');
-    return { ...isObject(prefs) && { prefs }, ...isObject(quality) && { quality } };
+    const { prefs, quality, window } = read('settings.json');
+    return { ...isObject(prefs) && { prefs }, ...isObject(quality) && { quality }, ...isObject(window) && { window } };
   } catch { return {}; } // a janela usa o que tem no localStorage
 }
 function saveSetting(key, value) {
-  if (!['prefs', 'quality'].includes(key) || !isObject(value)) return;
+  if (['prefs', 'quality'].includes(key) && isObject(value)) keep(key, value);
+}
+function keep(key, value) {
   settings[key] = value;
   try { write('settings.json', settings); } catch (e) { console.error('ajustes não foram salvos:', e.message); }
 }
@@ -92,6 +94,8 @@ module.exports = {
   setFriend, removeFriend,
   settings: () => settings,
   saveSetting,
+  windowPlace: () => settings.window,
+  saveWindowPlace: place => keep('window', place),
   whitelist: () => whitelist,
   setWhitelist(w) { whitelist = w; }, // vale na hora
   saveWhitelist() { write('whitelist.json', whitelist); }, // dá erro se não conseguir gravar

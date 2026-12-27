@@ -98,7 +98,7 @@ document.documentElement.dataset.theme = loadSaved('prefs').theme || 'padrao';
         <div>
           <h2>Adicionar amigo</h2>
           <div class="inline"><input id="newFriendIp" type="text" placeholder="26.0.0.0" aria-label="IP do amigo no Radmin"><button id="addFriend" class="primary">Adicionar</button></div>
-          <p id="addHint" class="hint">É o IP que aparece no Radmin do seu amigo.</p>
+          <p id="addHint" class="hint" role="status">É o IP que aparece no Radmin do seu amigo.</p>
         </div>
         <div>
           <h2>Seu IP</h2>
@@ -155,8 +155,8 @@ document.documentElement.dataset.theme = loadSaved('prefs').theme || 'padrao';
             <select id="qRes"><option value="0">Original</option><option value="1440">1440p</option><option value="1080">1080p</option><option value="900">900p</option><option value="720">720p</option><option value="540">540p</option><option value="480">480p</option></select></label>
           <label class="opt"><span>Se a internet ficar lenta<small>O que preservar quando a conexão piorar.</small></span>
             <select id="qMode"><option value="auto">Equilibrar</option><option value="detail">Imagem nítida</option><option value="motion">Movimento suave</option></select></label>
-          <label class="opt"><span>Formato do vídeo<small>O H.264 usa a placa de vídeo e funciona em quase tudo. VP9, AV1 e VP8 podem pesar bem mais no processador.</small></span>
-            <select id="qCodec"><option value="H264">H.264 (recomendado)</option><option value="H265">H.265</option><option value="VP9">VP9</option><option value="AV1">AV1</option><option value="VP8">VP8</option></select></label>
+          <label class="opt"><span>Formato do vídeo<small>O recomendado é o H.264: usa a placa de vídeo e funciona em quase tudo. VP9, AV1 e VP8 podem pesar bem mais no processador.</small></span>
+            <select id="qCodec"><option value="H264">H.264</option><option value="H265">H.265</option><option value="VP9">VP9</option><option value="AV1">AV1</option><option value="VP8">VP8</option></select></label>
           <label class="opt"><span>Captura da tela<small>A do Chrome pode perder quadros. Experimente se a sua tela aparecer preta ou travada.</small></span>
             <select id="qCapture"><option value="own">Do Peagate</option><option value="chrome">Do Chrome</option></select></label>
         </section>

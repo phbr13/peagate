@@ -37,6 +37,16 @@ const stillIsWindow = `(async () => {
   return r > 200 && g < 60 && b < 60;
 })()`;
 
+test('a lista tem os programas, sem sobreposições nem o próprio Peagate', async () => {
+  await app.ev("document.title = 'Peagate do teste'"); // para não confundir com o instalado, se estiver aberto
+  await win.tell('overlay');
+  await sleep(500);
+  const list = await app.ev("getJson('/sources').then(l => l.map(s => [s.name, s.screen]))"), names = list.map(([name]) => name);
+  assert.ok(names.includes(win.name));
+  assert.ok(!names.includes('Sobreposição'));
+  assert.equal(names.filter(name => name === 'Peagate do teste').length, 0);
+  assert.equal(list.filter(([, screen]) => screen)[0][0], await app.ev("$('sourceName').textContent"), 'o mesmo nome no botão e na lista');
+});
 // uma janela aberta que não responde faz o Windows levar 3 s em cada foto: nada aqui conta segundos
 test('a foto mostra a tela escolhida, mesmo se outra chegar atrasada', async () => {
   const monitor = await find('s => s.screen');

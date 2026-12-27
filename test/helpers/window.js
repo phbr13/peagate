@@ -17,7 +17,9 @@ app.whenReady().then(async () => {
     '/minimize': () => w.minimize(),
     '/restore': () => { w.restore(); show(); },
     '/resize': () => w.setSize(700, 500),
-    '/close': () => w.destroy()
+    '/close': () => w.destroy(),
+    // o que outros programas deixam por cima de tudo: aparece para o Windows, mas não é um programa
+    '/overlay': () => new BrowserWindow({ title: 'Sobreposição', type: 'toolbar', x: -5000, y: 0, width: 300, height: 200, frame: false, focusable: false }).id
   };
   show();
   const server = http.createServer((req, res) => res.end(String(ACTIONS[req.url]() || '')));

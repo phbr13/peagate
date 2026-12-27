@@ -27,6 +27,22 @@ test('falha na atualização explica o que houve e deixa tentar de novo', () => 
   assert.match(after({ state: 'checking', version: '' }).error, /Não foi possível verificar/);
 });
 
+test('a janela volta ao lugar, mas nunca fora dos monitores', () => {
+  const { fit } = require('../src/window');
+  const one = [{ x: 0, y: 0, width: 1920, height: 1040 }], two = [...one, { x: 1920, y: 0, width: 1280, height: 984 }];
+  const place = { x: 2000, y: 50, width: 1000, height: 700 };
+  assert.deepEqual(fit(place, two), place);
+  assert.deepEqual(fit(place, one), { width: 1000, height: 700 }, 'o segundo monitor foi desligado');
+  assert.deepEqual(fit({ x: 0, y: 0, width: 3000, height: 2000 }, one), { x: 0, y: 0, width: 1920, height: 1040 }, 'o monitor ficou menor');
+  assert.deepEqual(fit({ x: 100, y: -500, width: 800, height: 600 }, one), { width: 800, height: 600 }, 'sem a barra de título à vista');
+  for (const bad of [undefined, {}, { x: 1, y: 1, width: 'a', height: null }]) assert.deepEqual(fit(bad, one), { width: 1180, height: 800 });
+});
+test('cada monitor tem um nome, e o principal é o mesmo do botão', () => {
+  const names = pull('src/sources.js', 'nameMonitors', 'isMain')(s => s.main);
+  assert.deepEqual([...names([{ id: 'a' }]).values()], ['Monitor principal']);
+  assert.deepEqual([...names([{ id: 'a' }, { id: 'b', main: true }, { id: 'c' }]).values()], ['Monitor 2', 'Monitor principal', 'Monitor 3']);
+});
+
 test('a conferência antes de publicar barra o que daria errado', async t => {
   const dir = tempDir(), mine = path.join(dir, 'meu'), origin = path.join(dir, 'github'), friend = path.join(dir, 'colaborador');
   t.after(() => removeDir(dir));

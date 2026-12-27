@@ -224,7 +224,7 @@ async function showStats(id, pc) {
   const parts = [
     out.frameWidth && `${out.frameWidth}×${out.frameHeight}`,
     out.framesPerSecond && `${Math.round(out.framesPerSecond)} fps`,
-    `${mbps.toFixed(1)} Mbps`
+    `${mbps.toFixed(1).replace('.', ',')} Mbps`
   ].filter(Boolean);
   const limit = LIMITS[out.qualityLimitationReason], codec = report.get(out.codecId);
   row.stats.textContent = limit || parts.join(', ');

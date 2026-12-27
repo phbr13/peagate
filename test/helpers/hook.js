@@ -29,8 +29,13 @@ net.Server.prototype.listen = function (port, host, ...rest) {
 // ---- Electron ----
 const load = Module._load;
 const electron = load('electron', module, false);
-class TestWindow extends electron.BrowserWindow {
-  constructor(options) { super({ ...options, x: -5000, y: 0, focusable: false, skipTaskbar: true }); }
+// o mesmo nome do original: é por ele que o Electron reconhece as janelas em getAllWindows
+class BrowserWindow extends electron.BrowserWindow {
+  constructor(options) {
+    report('window', JSON.stringify([options.width, options.height]));
+    super({ ...options, x: -5000, y: 0, focusable: false, skipTaskbar: true });
+  }
+  maximize() { report('maximized', ''); } // de verdade, ela apareceria na tela
 }
 const shell = { openExternal: async url => report('opened', url) };
 // perguntas do Windows: responde com o número do botão, na ordem de TEST_ANSWERS; depois, o primeiro
@@ -38,7 +43,7 @@ const answers = TEST_ANSWERS.split(',').filter(Boolean).map(Number);
 const dialog = Object.create(electron.dialog, {
   showMessageBox: { value: async (_, options) => { report('asked', options.message); return { response: answers.shift() ?? 0 }; } }
 });
-const forTests = Object.create(electron, { dialog: { value: dialog }, BrowserWindow: { value: TestWindow }, shell: { value: shell } });
+const forTests = Object.create(electron, { dialog: { value: dialog }, BrowserWindow: { value: BrowserWindow }, shell: { value: shell } });
 Module._load = (name, ...rest) => (name === 'electron' ? forTests : load(name, ...rest));
 
 electron.app.whenReady().then(() => electron.session.defaultSession.on('will-download', (e, item) => {

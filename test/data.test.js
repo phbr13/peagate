@@ -35,6 +35,18 @@ test('os ajustes continuam quando a porta muda', async () => {
   await app.quit();
   removeDir(dir);
 });
+test('a janela abre do tamanho em que foi fechada', async () => {
+  const dir = tempDir();
+  const window = { x: 10, y: 10, width: 900, height: 640, maximized: true };
+  writeJson(dir, 'settings.json', { prefs: { theme: 'verde' }, window });
+  const app = await openApp({ port: 18205, dir });
+  assert.deepEqual([app.reported('window'), app.reported('maximized').length], [['[900,640]'], 1]);
+  app.clickClose();
+  await app.done;
+  const after = readJson(dir, 'settings.json');
+  assert.deepEqual([after.window.width, after.window.height, after.window.maximized, after.prefs.theme], [900, 640, false, 'verde']);
+  removeDir(dir);
+});
 test('quem vem da 0.5.0 ou anterior não perde os ajustes', async () => {
   const dir = tempDir();
   let app = await openApp({ port: 18210, dir }), look;
