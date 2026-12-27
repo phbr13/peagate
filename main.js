@@ -21,7 +21,7 @@ const { state } = require('./src/state');
 const store = require('./src/store');
 const discovery = require('./src/discovery');
 const sources = require('./src/sources');
-const capture = require('./src/capture');
+const audiocap = require('./src/audiocap');
 const videocap = require('./src/videocap');
 const server = require('./src/server');
 const updater = require('./src/updater');
@@ -88,4 +88,4 @@ app.on('second-instance', () => {
   win.focus();
 });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { capture.stop(); discovery.stop(); });
+app.on('before-quit', () => { audiocap.stop(); discovery.stop(); });

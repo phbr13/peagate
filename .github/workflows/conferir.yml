@@ -1,0 +1,26 @@
+# Confere o código em cada pull request. O resultado aparece na página dele.
+# Os testes que abrem o app ficam de fora: precisam de placa de vídeo e tela. Rode npm test no PC.
+name: Conferir
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  conferir:
+    name: Código e testes rápidos
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: node --test --test-force-exit test/program.test.js
