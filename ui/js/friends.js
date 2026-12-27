@@ -12,10 +12,11 @@ function watchFriend(ip) {
 
 // ---------- lista ----------
 let toldDamaged = false;
-// muda a lista e conta se não deu para gravar
+// muda a lista e conta se não deu para gravar; devolve se a mudança vale agora
 async function changeFriend(action, body) {
-  const r = await post('/friends/' + action, body);
-  if (!r.ok) toast(NOT_SAVED);
+  const r = await command('/friends/' + action, body);
+  if (r && !r.ok) toast(NOT_SAVED);
+  return !!r;
 }
 async function loadFriends() {
   const { friends, damaged } = await getJson('/friends');
@@ -42,16 +43,14 @@ function renderFriendView(li, f) {
     btn(f.nickname ? 'Renomear' : 'Dar um nome', () => renderFriendEdit(li, f), 'quiet sm'),
     btn('Remover', async () => {
       if (!await ask(`Remover ${name} dos seus amigos?`, 'Remover')) return;
-      await changeFriend('remove', { ip: f.ip });
-      loadFriends();
+      if (await changeFriend('remove', { ip: f.ip })) loadFriends();
     }, 'quiet danger sm'));
 }
 function renderFriendEdit(li, f) {
   const input = el('input');
   Object.assign(input, { type: 'text', maxLength: 30, value: f.nickname || '', placeholder: 'Nome para ' + f.ip, ariaLabel: 'Nome para ' + f.ip });
   const save = btn('Salvar', async () => {
-    await changeFriend('nickname', { ip: f.ip, nickname: input.value.trim() });
-    loadFriends();
+    if (await changeFriend('nickname', { ip: f.ip, nickname: input.value.trim() })) loadFriends();
   }, 'primary sm');
   input.onkeydown = e => {
     if (e.key === 'Enter') save.click();
@@ -115,7 +114,7 @@ $('addFriend').onclick = async () => {
   if (ip === $('ownip').value) return addWarn('Esse é você mesmo, que solitário.');
   if (!isRadminIp(ip)) return addWarn('Os IPs do Radmin começam com 26, como 26.10.20.30. Confira os números.');
   if (ip in friendsMap) return addWarn('Esse amigo já está na sua lista.');
-  await changeFriend('add', { ip });
+  if (!await changeFriend('add', { ip })) return;
   input.value = '';
   await loadFriends();
   const li = document.querySelector(`#friendList li[data-ip="${ip}"]`);
@@ -130,7 +129,7 @@ async function loadBanned() {
   $('bannedList').replaceChildren(...list.map(({ ip, name }) => {
     const li = el('li');
     li.append(nameBlock(name, ip, el('small', '', ip)), btn('Desbloquear', async () => {
-      await post('/unban', { ip });
+      if (!await command('/unban', { ip })) return;
       loadBanned();
       toast(name + ' pode entrar de novo.');
     }, 'sm'));
@@ -144,7 +143,9 @@ function whitelistHint(enabled, friends, allowed) {
   return friends ? 'Marque os amigos que podem entrar. Enquanto não marcar ninguém, ninguém entra.'
     : 'Para escolher, você precisa ter amigos adicionados. Por enquanto, ninguém consegue entrar.';
 }
+let whitelist = { enabled: true, ips: [] }; // a última que o programa confirmou
 function renderWhitelist(w) {
+  whitelist = w;
   const ips = Object.keys(friendsMap);
   $('wlOnly').checked = w.enabled;
   $('wlAll').checked = !w.enabled;
@@ -166,11 +167,11 @@ async function setWhitelist(change) {
   // redesenhar a lista tiraria o foco e a rolagem de quem está marcando vários
   const list = $('wlList'), checks = () => [...list.querySelectorAll('input')];
   const top = list.scrollTop, i = checks().indexOf(document.activeElement);
-  const r = await post('/whitelist', change);
-  renderWhitelist(await r.json());
+  const r = await command('/whitelist', change);
+  renderWhitelist(r ? await r.json() : whitelist); // falhou: volta a mostrar o que está valendo
   list.scrollTop = top;
   if (i >= 0) checks()[i].focus({ preventScroll: true });
-  if (!r.ok) toast(NOT_SAVED);
+  if (r && !r.ok) toast(NOT_SAVED);
 }
 $('wlOnly').onchange = () => setWhitelist({ enabled: true });
 $('wlAll').onchange = () => setWhitelist({ enabled: false });

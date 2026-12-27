@@ -4,7 +4,7 @@ const Module = require('module');
 const net = require('net');
 const os = require('os');
 
-const { TEST_RADMIN_IP, TEST_DOWNLOAD, TEST_RESERVED_PORT, TEST_NO_IPV6 } = process.env;
+const { TEST_RADMIN_IP, TEST_ANSWERS = '', TEST_DOWNLOAD, TEST_RESERVED_PORT, TEST_NO_IPV6 } = process.env;
 const report = (what, detail) => console.error(`[test] ${what} ${detail}`);
 
 process.on('uncaughtException', e => report('broke', e.message));
@@ -33,7 +33,12 @@ class TestWindow extends electron.BrowserWindow {
   constructor(options) { super({ ...options, x: -5000, y: 0, focusable: false, skipTaskbar: true }); }
 }
 const shell = { openExternal: async url => report('opened', url) };
-const forTests = Object.create(electron, { BrowserWindow: { value: TestWindow }, shell: { value: shell } });
+// perguntas do Windows: responde com o número do botão, na ordem de TEST_ANSWERS; depois, o primeiro
+const answers = TEST_ANSWERS.split(',').filter(Boolean).map(Number);
+const dialog = Object.create(electron.dialog, {
+  showMessageBox: { value: async (_, options) => { report('asked', options.message); return { response: answers.shift() ?? 0 }; } }
+});
+const forTests = Object.create(electron, { dialog: { value: dialog }, BrowserWindow: { value: TestWindow }, shell: { value: shell } });
 Module._load = (name, ...rest) => (name === 'electron' ? forTests : load(name, ...rest));
 
 electron.app.whenReady().then(() => electron.session.defaultSession.on('will-download', (e, item) => {

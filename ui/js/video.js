@@ -59,7 +59,7 @@ function qualityChanged(changed) {
   refreshPreset();
   if (!stream) return;
   applyTrackHints();
-  if (changed.includes('qCapture')) switchSource().catch(e => say('Erro ao trocar a captura: ' + e.message));
+  if (changed.includes('qCapture')) switchSource().catch(e => say(NO_SWITCH, `${e.name}: ${e.message}`));
   if (changed.some(k => RECONNECT.includes(k))) return startPeers();
   peers.forEach(pc => applyParams(pc));
   if (changed.includes('qBuffer')) peers.forEach((pc, to) => tx({ type: 'signal', to, data: { n: pc.offerId, buffer: qp().buffer } }));

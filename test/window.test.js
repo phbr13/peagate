@@ -4,7 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { openApp, until, sleep } = require('./helpers/app');
+const http = require('http');
+const net = require('net');
+const { openApp, until, sleep, LAN_IP } = require('./helpers/app');
 
 const report = path.join(os.tmpdir(), `peagate-teste-${process.pid}.txt`);
 let app;
@@ -73,6 +75,65 @@ test('nada vaza para os lados em janelas pequenas, nos cinco visuais', async () 
     }
   }
   await app.cmd('Emulation.clearDeviceMetricsOverride');
+});
+
+test('o botão de transmitir aparece inteiro na menor janela', async () => {
+  await app.ev("switchTab('share')");
+  for (const [width, height] of [[704, 500], [900, 500], [1160, 500]]) {
+    await app.cmd('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    for (const preset of await app.ev("[...$('preset').options].map(o => o.value).filter(v => v !== 'custom')")) {
+      const bottom = await app.ev(`$('preset').value = '${preset}'; $('preset').onchange(); $('start').getBoundingClientRect().bottom`);
+      assert.ok(bottom <= height, `${width}x${height} ${preset}: ${bottom}`);
+    }
+  }
+  await app.cmd('Emulation.clearDeviceMetricsOverride');
+});
+
+// ---- quando algo falha ----
+const cover = "document.querySelector('.cover')";
+test('amigo que não responde: explica, e o botão tenta de novo', async () => {
+  const port = 18590, link = `http://${LAN_IP}:${port}/?t=1`;
+  await app.ev(`openScreen('26.255.0.1', '${link}')`);
+  await app.until(`!${cover}.hidden && ${cover}.textContent.includes('Pessoa Azul não respondeu')`, 15000);
+  const friend = http.createServer((_, res) => res.end('<title>x</title>'));
+  await new Promise(r => friend.listen(port, LAN_IP, r));
+  try {
+    await app.ev(`${cover}.querySelector('button').click()`);
+    await app.until(`${cover}.hidden`);
+  } finally { friend.close(); friend.closeAllConnections(); }
+  await app.ev("closeScreen('26.255.0.1')");
+});
+test('amigo que aceita a ligação e não diz nada também não deixa a tela preta', async () => {
+  const mute = net.createServer(() => {});
+  await new Promise(r => mute.listen(18591, LAN_IP, r));
+  try {
+    await app.ev(`openScreen('26.255.0.1', 'http://${LAN_IP}:18591/')`);
+    assert.match(await app.ev(`${cover}.textContent`), /Conectando a Pessoa Azul/);
+    await app.until(`${cover}.textContent.includes('não respondeu')`, 15000);
+    await app.ev("closeScreen('26.255.0.1')");
+  } finally { mute.close(); }
+});
+test('comando que não chega ao programa avisa e não finge que deu certo', async () => {
+  const told = "document.querySelector('#toast').textContent.includes(TROUBLE)";
+  const clear = "$('toast').replaceChildren()";
+  await app.ev("window.realFetch = window.fetch; window.fetch = (u, o) => (o && o.method === 'POST' ? Promise.reject(new TypeError('x')) : realFetch(u, o)); 1");
+  try {
+    const before = await app.ev("$('sourceName').textContent");
+    await app.ev(`${clear}; chooseSource({ id: 'x', name: 'Outra' })`);
+    assert.deepEqual(await app.ev(`[${told}, $('sourceName').textContent]`), [true, before]);
+    await app.ev(`${clear}; $('wlOnly').click()`);
+    await app.until(`${told} && $('wlAll').checked`);
+    await app.ev(`${clear}; $('newFriendIp').value = '26.255.0.8'; $('addFriend').click()`);
+    await app.until(told);
+    assert.equal(await app.ev("$('newFriendIp').value"), '26.255.0.8');
+  } finally { await app.ev(`window.fetch = realFetch; $('newFriendIp').value = ''; ${clear}`); }
+});
+test('os erros aparecem em frases simples, com o detalhe ao parar o mouse', async () => {
+  await app.ev("switchTab('share'); window.realCapture = capture; capture = async () => { throw new DOMException('Could not start video source', 'NotReadableError'); }; startStream()");
+  await app.until('!starting');
+  assert.deepEqual(await app.ev("[$('status').textContent === NO_CAPTURE, $('status').title]"), [true, 'NotReadableError: Could not start video source']);
+  await app.ev('capture = realCapture; say(IDLE)');
+  assert.equal(await app.ev("$('status').title"), '');
 });
 
 // ---- relatório do modo desenvolvedor ----

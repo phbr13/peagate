@@ -100,7 +100,7 @@ Abra o Peagate com o Radmin VPN ligado.
 
 Quem está assistindo aparece em **Assistindo agora**. Ali dá para tirar ou bloquear alguém.
 
-> O link muda toda vez que você abre o Peagate. Se fechar o programa, mande o link novo.
+> O link muda toda vez que você abre o Peagate. Se fechar o programa, mande o link novo. Fechar também encerra a transmissão, então ele pergunta antes.
 
 ### 4. Assista à tela de um amigo
 
@@ -145,6 +145,9 @@ Abra o Radmin VPN e confira se ele está ligado. O Peagate continua sozinho.
 
 **O link não abre para o meu amigo**<br>
 Confira se ele está com o Radmin VPN ligado e na mesma rede que você, e se o link é o mais recente. Vocês precisam estar em uma **Rede privada**, porque a "Rede de jogos" tem um firewall próprio, que pode bloquear o Peagate.
+
+**Aparece que o meu amigo não respondeu**<br>
+O Peagate dele pode ter fechado, ou o Radmin VPN de um de vocês está desligado. Confira os dois e clique em **Tentar de novo**.
 
 **Meu amigo aparece como "Falta essa pessoa adicionar você também"**<br>
 Ele precisa adicionar o seu IP no Peagate dele e estar com o programa aberto.
