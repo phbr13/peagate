@@ -46,6 +46,9 @@ test('os dois lados descobrem e oferecem o endereço da internet', async () => {
 test('o diagnóstico mostra o caminho e o tempo de cada pessoa', async () => {
   await app.ev("switchTab('settings')");
   await app.until("/Caminho: .+ \\(a ligação levou \\d+,\\d s\\)/.test($('diagList').textContent)");
+  const last = await app.ev("(() => { const m = [...diagnosis.values()][0].list.at(-1); return [m.room > 0, m.wall >= 0, m.floor >= 0, m.holds]; })()");
+  assert.deepEqual(last.slice(0, 3), [true, true, true]);
+  assert.match(last[3], /^(Chrome|limite|degrau|-)$/);
 });
 test('em "Só o Radmin", ninguém pergunta aos servidores', async () => {
   await sleep(1000); // perguntas da conexão anterior que ainda estejam no ar
