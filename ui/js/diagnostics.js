@@ -13,6 +13,8 @@ const SEEN = ['fps', 'freezes', 'frozen', 'dropped', 'decode', 'delay', 'hidden'
 function noteSeen(pc, seen) {
   pc.seen = Object.fromEntries(SEEN.map(k => [k, Number.isFinite(seen[k]) ? Math.max(0, seen[k]) : 0]));
 }
+// endereços que só existem dentro de uma casa
+const HOME_IP = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|f[cd]|fe[89ab])/i;
 function pathOf(report, pair) {
   const mine = pair && report.get(pair.localCandidateId), other = pair && report.get(pair.remoteCandidateId);
   if (!mine || !other) return '?';
@@ -20,7 +22,9 @@ function pathOf(report, pair) {
   if (!ips.length) return '?';
   if (ips.some(ip => ip === '::1' || ip.startsWith('127.'))) return 'este mesmo PC';
   if (ips.some(viaRadmin)) return 'Radmin';
-  return ips.some(ip => ip.includes(':')) ? 'direto, por IPv6' : 'rede local';
+  const outside = ips.filter(ip => !HOME_IP.test(ip));
+  if (!outside.length) return 'rede local';
+  return outside.some(ip => ip.includes(':')) ? 'direto, por IPv6' : 'direto pela internet';
 }
 async function measure(id, pc) {
   const row = rows.get(id);
@@ -48,7 +52,7 @@ async function measure(id, pc) {
     source: source ? source.framesPerSecond || 0 : 0, fps: d('frames') / secs, height: out.frameHeight || 0,
     encode: d('encoded') ? d('encode') / d('encoded') * 1000 : 0, limit: out.qualityLimitationReason,
     rtt: pair ? pair.currentRoundTripTime * 1000 : 0, loss: d('sent') > 0 ? Math.max(0, d('lost') / d('sent')) : 0, again: d('again'),
-    path: pathOf(report, pair), codec: codec ? codec.mimeType.slice(6) : '?', encoder: out.encoderImplementation || '?', seen
+    path: pathOf(report, pair), took: pc.took / 1000, codec: codec ? codec.mimeType.slice(6) : '?', encoder: out.encoderImplementation || '?', seen
   });
   if (person.list.length > DIAG_MAX) person.list.shift();
 }
@@ -111,18 +115,30 @@ function conclusions(person) {
   return text;
 }
 
+// cada vez que a ligação foi feita ou mudou de caminho
+const clock = at => `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`;
+const tookText = m => (Number.isFinite(m.took) ? `a ligação levou ${one(m.took)} s` : 'tempo da ligação desconhecido');
+function paths({ list }) {
+  return list.flatMap((m, i) => {
+    const was = list[i - 1];
+    if (!was || was.conn !== m.conn) return [`${clock(m.at)} ${m.path}, ${tookText(m)}`];
+    return was.path === m.path ? [] : [`${clock(m.at)} mudou para ${m.path}`];
+  });
+}
+
 // ---------- mostrar e salvar ----------
 function showDiagnosis() {
   const people = [...diagnosis.values()];
   $('diagSave').disabled = !people.length;
   $('diagList').replaceChildren(...people.map(p => {
     const line = el('p', 'hint');
-    line.append(el('strong', '', p.name), ': ' + conclusions(p).join(' '));
+    const last = p.list[p.list.length - 1];
+    line.append(el('strong', '', p.name), `: ${conclusions(p).join(' ')} Caminho: ${last.path} (${tookText(last)}).`);
     return line;
   }));
 }
 const COLUMNS = [
-  ['tempo', m => `${Math.floor(m.at / 60)}:${String(m.at % 60).padStart(2, '0')}`],
+  ['tempo', m => clock(m.at)],
   ['Mbps', m => one(m.mbps)], ['alvo', m => one(m.target)], ['pedido', m => m.want],
   ['tela', m => Math.round(m.source)], ['envia', m => Math.round(m.fps)], ['mostra', m => m.seen ? Math.round(m.seen.fps) : '-'],
   ['altura', m => m.height], ['prepara', m => one(m.encode)], ['decodifica', m => m.seen ? one(m.seen.decode) : '-'],
@@ -143,7 +159,7 @@ async function diagnosisReport() {
   ];
   for (const p of diagnosis.values()) {
     const last = p.list[p.list.length - 1];
-    text.push('', `===== ${p.label} =====`, ...conclusions(p), `Caminho: ${last.path}. Formato: ${last.codec} (${last.encoder}). Ida e volta normal: ${Math.round(analyse(p).usualRtt)} ms.`, '', table(p.list));
+    text.push('', `===== ${p.label} =====`, ...conclusions(p), `Caminho: ${last.path}. Formato: ${last.codec} (${last.encoder}). Ida e volta normal: ${Math.round(analyse(p).usualRtt)} ms.`, 'Caminhos usados:', ...paths(p).map(line => '  ' + line), '', table(p.list));
   }
   text.push('', 'tela, envia e mostra são quadros por segundo. prepara, decodifica, ida-volta e espera são milissegundos.');
   return text.join('\r\n');

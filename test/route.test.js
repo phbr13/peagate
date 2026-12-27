@@ -1,0 +1,93 @@
+// O caminho da imagem: STUN dos dois lados, espera do Radmin e o que o diagnóstico mostra.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const dgram = require('dgram');
+const { openApp, LAN_IP, sleep } = require('./helpers/app');
+
+const OUTSIDE = '203.0.113.7'; // endereço de exemplo, que não existe na internet
+let app, stun, asked = 0;
+// um servidor STUN de mentira: diz que o endereço de todos é o OUTSIDE
+function answerStun(m, from) {
+  if (m.readUInt16BE(0) !== 1) return;
+  asked++;
+  const head = Buffer.from(m.subarray(0, 20)), body = Buffer.alloc(12);
+  head.writeUInt16BE(0x0101, 0);
+  head.writeUInt16BE(12, 2);
+  body.writeUInt16BE(0x0020, 0);
+  body.writeUInt16BE(8, 2);
+  body[5] = 1;
+  body.writeUInt16BE(from.port ^ 0x2112, 6);
+  OUTSIDE.split('.').forEach((n, i) => { body[8 + i] = Number(n) ^ m[4 + i]; });
+  stun.send(Buffer.concat([head, body]), from.port, from.address);
+}
+const server = port => `STUN.splice(0, 9, { urls: 'stun:${LAN_IP}:${port}' })`;
+// guarda os caminhos que cada lado ofereceu
+const SPY = `window.mine = []; window.theirs = [];
+  { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (t) { const m = JSON.parse(t); if (m.data && m.data.ice) mine.push(m.data.ice.candidate); if (m.data && m.data.servers) window.servers = m.data.servers.length; return send.call(this, t); };
+    const own = onSignal; onSignal = m => { if (m.data.ice) theirs.push(m.data.ice.candidate); return own(m); }; } 1`;
+const connected = "[...peers.values()].some(pc => pc.connectionState === 'connected' && Number.isFinite(pc.took))";
+
+before(async () => {
+  stun = dgram.createSocket('udp4').on('message', answerStun).on('error', () => {});
+  await new Promise(resolve => stun.bind(0, LAN_IP, resolve));
+  app = await openApp({ port: 18700, friends: { [LAN_IP]: { nickname: 'Fulano', mutual: true } } });
+  await app.ev(server(stun.address().port));
+  await app.ev(SPY);
+});
+after(() => { stun.close(); return app?.close(); });
+
+test('os dois lados descobrem e oferecem o endereço da internet', async () => {
+  await app.ev("$('start').click()");
+  await app.until('!!stream');
+  await app.ev(`openScreen('${LAN_IP}', '${app.link()}')`);
+  await app.until(connected, 20000);
+  for (const side of ['mine', 'theirs']) await app.until(`${side}.some(c => c.includes('${OUTSIDE}') && c.includes('srflx'))`);
+});
+test('o diagnóstico mostra o caminho e o tempo de cada pessoa', async () => {
+  await app.ev("switchTab('settings')");
+  await app.until("/Caminho: .+ \\(a ligação levou \\d+,\\d s\\)/.test($('diagList').textContent)");
+});
+test('em "Só o Radmin", ninguém pergunta aos servidores', async () => {
+  await sleep(1000); // perguntas da conexão anterior que ainda estejam no ar
+  await app.ev("closePeer([...peers.keys()][0]); $('qRoute').value = 'radmin'; mine.length = theirs.length = 0; 1");
+  await sleep(300);
+  asked = 0;
+  await app.ev('startPeers()');
+  await app.until('window.servers === 0');
+  await sleep(1500);
+  assert.equal(asked, 0);
+  assert.equal(await app.ev(`[...mine, ...theirs].some(c => c.includes('${OUTSIDE}'))`), false);
+});
+test('com os servidores STUN fora do ar, a transmissão funciona do mesmo jeito', async () => {
+  await app.ev(`${server(9)}; $('qRoute').value = 'auto'; startPeers()`);
+  await app.until(connected, 20000);
+});
+
+// ---- a ordem dos caminhos, sem rede ----
+const FAKE = `window.fakePc = state => { const pc = new EventTarget(); pc.iceConnectionState = state; chooseRoute(pc); return pc; };
+  window.route = pc => { const used = []; for (const [name, ip] of [['radmin', '26.255.1.1'], ['casa', '192.168.0.9'], ['internet', '${OUTSIDE}']])
+    pc.route.offer({ candidate: 'candidate:1 1 udp 1 ' + ip + ' 5000 typ host' }, () => used.push(name)); return used; }; 1`;
+test('o endereço da internet vai na hora, e o Radmin só depois da espera', async () => {
+  await app.ev(FAKE);
+  assert.deepEqual(await app.ev('(async () => { const pc = fakePc("checking"), used = route(pc); pc.route.answered(); await new Promise(r => setTimeout(r, DIRECT_FIRST - 700)); const early = [...used]; await new Promise(r => setTimeout(r, 1200)); return [early, used]; })()'),
+    [['casa', 'internet'], ['casa', 'internet', 'radmin']]);
+});
+test('ligado direto, o Radmin não entra; se o direto cair, entra', async () => {
+  assert.deepEqual(await app.ev('(async () => { const pc = fakePc("connected"), used = route(pc); pc.route.answered(); await new Promise(r => setTimeout(r, DIRECT_FIRST + 500)); const before = [...used]; pc.iceConnectionState = "disconnected"; pc.dispatchEvent(new Event("iceconnectionstatechange")); return [before, used]; })()'),
+    [['casa', 'internet'], ['casa', 'internet', 'radmin']]);
+});
+test('cada caminho tem o nome certo', async () => {
+  const name = (mine, other) => app.ev(`pathOf(new Map([['a', { address: '${mine}' }], ['b', { address: '${other}' }]]), { localCandidateId: 'a', remoteCandidateId: 'b' })`);
+  for (const [mine, other, path] of [
+    ['192.168.0.2', '192.168.0.3', 'rede local'], ['192.168.0.2', '', 'rede local'], ['10.0.0.2', '172.20.0.1', 'rede local'], ['fd12::1', 'fd12::2', 'rede local'],
+    ['192.168.0.2', OUTSIDE, 'direto pela internet'], [OUTSIDE, '', 'direto pela internet'], ['172.32.0.1', OUTSIDE, 'direto pela internet'],
+    ['2001:db8::1', '2001:db8::2', 'direto, por IPv6'], ['26.255.1.1', '26.255.1.2', 'Radmin'], ['192.168.0.2', '26.255.1.2', 'Radmin'], ['fdfd::1', 'fdfd::2', 'Radmin'], ['', '', '?']
+  ]) assert.equal(await name(mine, other), path, `${mine} com ${other}`);
+});
+test('o relatório conta cada ligação e cada troca de caminho', async () => {
+  assert.deepEqual(await app.ev(`paths({ list: [
+    { at: 2, conn: 1, path: 'direto pela internet', took: .42 }, { at: 4, conn: 1, path: 'direto pela internet', took: .42 },
+    { at: 70, conn: 1, path: 'Radmin', took: .42 }, { at: 90, conn: 2, path: 'Radmin', took: 3.21 }] })`),
+  ['0:02 direto pela internet, a ligação levou 0,4 s', '1:10 mudou para Radmin', '1:30 Radmin, a ligação levou 3,2 s']);
+});
+test('nada quebrou no caminho', () => assert.deepEqual([app.reported('broke'), app.errors], [[], []]));
