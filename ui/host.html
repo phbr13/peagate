@@ -4,8 +4,24 @@
 <link rel="icon" href="/icon.ico">
 <link rel="stylesheet" href="/host.css">
 <script>
+// Ajustes: valem os do arquivo, que não mudam com a porta. O localStorage é de versões até a 0.5.0
+// e continua sendo gravado, de reserva
+function loadSaved(key) {
+  const own = window.savedSettings && savedSettings.all[key];
+  try {
+    if (own) localStorage.setItem('peagate-' + key, JSON.stringify(own));
+    if (own) return own;
+    const old = JSON.parse(localStorage.getItem('peagate-' + key));
+    if (old && window.savedSettings) savedSettings.save(key, old);
+    return old || {};
+  } catch { return own || {}; }
+}
+function saveSettings(key, value) {
+  localStorage.setItem('peagate-' + key, JSON.stringify(value));
+  if (window.savedSettings) savedSettings.save(key, value);
+}
 // antes de desenhar, para a janela não piscar na cor errada
-try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('peagate-prefs')).theme || 'padrao'; } catch { document.documentElement.dataset.theme = 'padrao'; }
+document.documentElement.dataset.theme = loadSaved('prefs').theme || 'padrao';
 </script></head><body>
 
 <div id="gate"><div>

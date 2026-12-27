@@ -24,6 +24,11 @@ function nameBlock(name, title, small) {
 const getJson = url => fetch(url).then(r => r.json());
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
+const NOT_SAVED = 'Vale agora, mas não foi possível salvar para a próxima vez.';
+
+// 26.x.x.x com números de 0 a 255; a mesma regra do programa (src/net.js)
+const isRadminIp = ip => /^26(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/.test(ip) && !['26.0.0.0', '26.255.255.255'].includes(ip);
+
 // linha de estado ao lado do botão de transmitir
 const say = t => { $('status').textContent = t; };
 window.onerror = m => say('Erro: ' + m);
@@ -31,10 +36,10 @@ window.onunhandledrejection = e => say('Erro: ' + (e.reason && e.reason.message 
 
 // ---------- preferências ----------
 const prefs = { theme: 'padrao', audio: true, discord: false, preview: true, notifyJoin: true, notifyFriend: true, sounds: true, anim: true, dev: false };
-try { Object.assign(prefs, JSON.parse(localStorage.getItem('peagate-prefs') || '{}')); } catch {}
+Object.assign(prefs, loadSaved('prefs')); // loadSaved e saveSettings: no host.html
 function setPref(k, v) {
   prefs[k] = v;
-  localStorage.setItem('peagate-prefs', JSON.stringify(prefs));
+  saveSettings('prefs', prefs);
 }
 const applyAnim = () => { document.documentElement.dataset.anim = prefs.anim ? 'on' : 'off'; };
 applyAnim();

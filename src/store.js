@@ -1,4 +1,4 @@
-// Amigos e whitelist: ficam na memória e são gravados na pasta de dados do usuário.
+// Amigos, whitelist e ajustes da janela: ficam na memória e são gravados na pasta de dados do usuário.
 const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -16,23 +16,58 @@ function write(name, data) {
 // "mutual" só fica true quando o amigo também tem o nosso IP na lista dele
 // (confirmado pelo aviso que ele manda pela rede).
 let friends = {};
+let friendsDamaged = false; // o arquivo tinha algo que não deu para ler
+let friendsLocked = false; // e nem copiar: melhor não gravar por cima
+const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
 function loadFriends() {
+  const list = {};
   try {
-    // versões antigas guardavam só o apelido
-    return Object.fromEntries(Object.entries(read('friends.json')).map(([ip, v]) =>
-      [ip, typeof v === 'string' ? { nickname: v, mutual: false } : { nickname: v.nickname || '', mutual: !!v.mutual }]));
-  } catch { return {}; }
+    const data = read('friends.json');
+    if (!isObject(data)) throw new Error('não é uma lista');
+    for (const [ip, v] of Object.entries(data)) {
+      // versões antigas guardavam só o apelido
+      const f = typeof v === 'string' ? { nickname: v } : v;
+      if (isObject(f)) list[ip] = { nickname: typeof f.nickname === 'string' ? f.nickname : '', mutual: !!f.mutual };
+      else friendsDamaged = true; // só este se perde, não a lista toda
+    }
+  } catch (e) { friendsDamaged = e.code !== 'ENOENT'; } // sem arquivo = ainda não tem amigos
+  // a próxima mudança grava por cima, então o original fica guardado ao lado
+  if (friendsDamaged) {
+    try { fs.copyFileSync(file('friends.json'), file('friends-copia.json')); }
+    catch (e) { friendsLocked = true; console.error('lista de amigos sem cópia:', e.message); }
+  }
+  return list;
 }
+// as duas devolvem se deu para gravar
 function setFriend(ip, change) {
   friends[ip] = { nickname: '', mutual: false, ...friends[ip], ...change };
-  saveFriends();
+  return saveFriends();
 }
 function removeFriend(ip) {
   delete friends[ip];
-  saveFriends();
+  return saveFriends();
 }
 function saveFriends() {
-  try { write('friends.json', friends); } catch (e) { console.error('amigos não foram salvos:', e.message); }
+  try {
+    if (friendsLocked) throw new Error('o arquivo antigo não pôde ser lido nem copiado');
+    write('friends.json', friends);
+    return true;
+  } catch (e) { console.error('amigos não foram salvos:', e.message); return false; }
+}
+
+// ---- ajustes da janela: 'prefs' e 'quality' ----
+// O localStorage depende da porta: com a 8080 ocupada, tudo voltava ao padrão.
+let settings = {};
+function loadSettings() {
+  try {
+    const { prefs, quality } = read('settings.json');
+    return { ...isObject(prefs) && { prefs }, ...isObject(quality) && { quality } };
+  } catch { return {}; } // a janela usa o que tem no localStorage
+}
+function saveSetting(key, value) {
+  if (!['prefs', 'quality'].includes(key) || !isObject(value)) return;
+  settings[key] = value;
+  try { write('settings.json', settings); } catch (e) { console.error('ajustes não foram salvos:', e.message); }
 }
 
 // ---- whitelist: quando ativa, só os amigos marcados podem assistir ----
@@ -50,10 +85,13 @@ const canWatch = ip => isSelf(ip) || !whitelist.enabled || whitelist.ips.include
 
 module.exports = {
   // depois que o Electron já sabe qual é a pasta de dados
-  load() { friends = loadFriends(); whitelist = loadWhitelist(); },
+  load() { friends = loadFriends(); whitelist = loadWhitelist(); settings = loadSettings(); },
   friends: () => friends,
   friend: ip => (Object.hasOwn(friends, ip) ? friends[ip] : null),
+  friendsDamaged: () => friendsDamaged,
   setFriend, removeFriend,
+  settings: () => settings,
+  saveSetting,
   whitelist: () => whitelist,
   setWhitelist(w) { whitelist = w; }, // vale na hora
   saveWhitelist() { write('whitelist.json', whitelist); }, // dá erro se não conseguir gravar

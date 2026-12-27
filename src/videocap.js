@@ -72,9 +72,8 @@ function stop(id) {
   if (tell(id, 'FIM')) running.delete(id);
 }
 
-// só a página do app pode pedir a captura; as telas dos amigos abrem dentro dela, em iframes
-function listen(getWindow) {
-  const isApp = e => { const w = getWindow(); return !!w && e.senderFrame === w.webContents.mainFrame; };
+// isApp: só a página do app pode pedir a captura (main.js)
+function listen(isApp) {
   ipcMain.handle('capture-start', (e, fps) => (isApp(e) ? start(e.senderFrame, fps) : 0));
   ipcMain.on('capture-stop', (e, id) => { if (isApp(e)) stop(id); });
   ipcMain.on('capture-fps', (e, id, fps) => { if (isApp(e) && Number(fps) > 0) tell(id, 'FPS ' + Number(fps)); });
