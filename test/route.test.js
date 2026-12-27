@@ -77,12 +77,14 @@ test('ligado direto, o Radmin não entra; se o direto cair, entra', async () => 
     [['casa', 'internet'], ['casa', 'internet', 'radmin']]);
 });
 test('cada caminho tem o nome certo', async () => {
-  const name = (mine, other) => app.ev(`pathOf(new Map([['a', { address: '${mine}' }], ['b', { address: '${other}' }]]), { localCandidateId: 'a', remoteCandidateId: 'b' })`);
-  for (const [mine, other, path] of [
-    ['192.168.0.2', '192.168.0.3', 'rede local'], ['192.168.0.2', '', 'rede local'], ['10.0.0.2', '172.20.0.1', 'rede local'], ['fd12::1', 'fd12::2', 'rede local'],
+  const name = (mine, other, type) => app.ev(`pathOf(new Map([['a', { address: '${mine}' }], ['b', { address: '${other}', candidateType: '${type}' }]]), { localCandidateId: 'a', remoteCandidateId: 'b' })`);
+  for (const [mine, other, path, type = 'host'] of [
+    ['192.168.0.2', '192.168.0.3', 'rede local'], ['192.168.0.2', '', 'rede local'], ['192.168.0.2', 'abc.local', 'rede local'], ['192.168.0.2', '192.168.0.3', 'rede local', 'prflx'],
+    ['192.168.0.2', '', 'direto (endereço oculto)', 'prflx'], [OUTSIDE, '', 'direto pela internet', 'prflx'], ['192.168.0.2', OUTSIDE, 'direto pela internet', 'prflx'], ['26.255.1.1', '', 'Radmin', 'prflx'],
+    ['10.0.0.2', '172.20.0.1', 'rede local'], ['fd12::1', 'fd12::2', 'rede local'],
     ['192.168.0.2', OUTSIDE, 'direto pela internet'], [OUTSIDE, '', 'direto pela internet'], ['172.32.0.1', OUTSIDE, 'direto pela internet'],
     ['2001:db8::1', '2001:db8::2', 'direto, por IPv6'], ['26.255.1.1', '26.255.1.2', 'Radmin'], ['192.168.0.2', '26.255.1.2', 'Radmin'], ['fdfd::1', 'fdfd::2', 'Radmin'], ['', '', '?']
-  ]) assert.equal(await name(mine, other), path, `${mine} com ${other}`);
+  ]) assert.equal(await name(mine, other, type), path, `${mine} com ${other}`);
 });
 test('o relatório conta cada ligação e cada troca de caminho', async () => {
   assert.deepEqual(await app.ev(`paths({ list: [

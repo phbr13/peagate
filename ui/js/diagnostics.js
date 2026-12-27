@@ -23,7 +23,9 @@ function pathOf(report, pair) {
   if (ips.some(ip => ip === '::1' || ip.startsWith('127.'))) return 'este mesmo PC';
   if (ips.some(viaRadmin)) return 'Radmin';
   const outside = ips.filter(ip => !HOME_IP.test(ip));
-  if (!outside.length) return 'rede local';
+  // o Chrome esconde o endereço de quem só apareceu durante a ligação (prflx): pode estar em qualquer lugar.
+  // Um nome .local é de alguém da mesma rede
+  if (!outside.length) return other.address || other.candidateType === 'host' ? 'rede local' : 'direto (endereço oculto)';
   return outside.some(ip => ip.includes(':')) ? 'direto, por IPv6' : 'direto pela internet';
 }
 async function measure(id, pc) {
