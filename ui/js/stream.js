@@ -40,9 +40,9 @@ async function addAudio(s) {
 async function explainFailure(e) {
   const src = await refreshSource().catch(() => null);
   if (!src || !src.name || src.available) return say(`Erro ao iniciar: ${e.name} - ${e.message}`);
-  await post('/source', {});
-  await refreshSource();
-  say(`"${src.name}" não está mais aberta. Escolha de novo o que transmitir (voltou para o monitor principal).`);
+  // o Windows não lista janelas minimizadas. A escolha continua: trocar sozinho para o monitor
+  // mostraria a tela inteira a quem clicasse de novo sem ler
+  say(`Não encontrei "${src.name}". Se ela estiver minimizada, abra e comece de novo. Se foi fechada, escolha outra.`);
 }
 
 function stopStream() {
@@ -67,6 +67,7 @@ function setLive(live) {
   $('audio').disabled = live && !stream.getAudioTracks().length;
   showPreview();
   refreshViewers();
+  showGate();
 }
 
 // ---------- prévia ----------

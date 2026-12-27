@@ -9,18 +9,24 @@ const EXE = path.join(__dirname, '..', 'audiocap.exe').replace('app.asar' + path
 const FRAME = 4; // bytes por amostra: 2 canais de 16 bits
 const DISCORD_OPENED = 3; // código de saída combinado com o audiocap.cpp
 
-let proc = null;
+const RETRIES = 3; // vezes que tenta de novo se ele quebrar
+const RETRY_WAIT = 1000;
+const STABLE = 30000; // funcionou por esse tempo: a contagem recomeça
+
+let proc = null, retry = null;
 
 function stop() {
+  clearTimeout(retry);
   if (proc) proc.kill();
   proc = null;
 }
 
 // onData recebe o som; onInfo, os textos de estado do audiocap
-function start(withDiscord, onData, onInfo) {
+function start(withDiscord, onData, onInfo, tries = 0) {
   stop();
   if (!fs.existsSync(EXE)) return onInfo('ERR audiocap.exe não encontrado na pasta do Peagate');
   const p = proc = spawn(EXE, ['--app=' + process.pid, ...(withDiscord ? ['--com-discord'] : [])], { windowsHide: true });
+  const began = Date.now();
   let rest = Buffer.alloc(0);
   p.stdout.on('data', chunk => {
     if (proc !== p) return;
@@ -35,7 +41,9 @@ function start(withDiscord, onData, onInfo) {
     if (proc !== p) return; // nós mesmos encerramos
     proc = null;
     if (code === DISCORD_OPENED) return start(withDiscord, onData, onInfo); // recomeça já sem ele
-    onInfo('EXIT código ' + code);
+    const used = Date.now() - began > STABLE ? 0 : tries;
+    if (used < RETRIES) retry = setTimeout(start, RETRY_WAIT, withDiscord, onData, onInfo, used + 1);
+    else onInfo('EXIT código ' + code);
   });
 }
 
