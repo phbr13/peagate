@@ -19,7 +19,7 @@ async function startStream() {
     setLive(true);
     play('start');
     tx({ type: 'live' });
-    say(s.getAudioTracks().length ? 'Você está no ar. Ligando o som...' : NO_SOUND + (audioError && ` (${audioError})`));
+    say(s.getAudioTracks().length ? 'Você está no ar. Ligando o som...' : audioError ? SOUND_FAILED : NO_SOUND, audioError);
     startPeers();
   } catch (e) {
     if (s) stopTracks(s);
@@ -37,9 +37,10 @@ async function addAudio(s) {
     return `${e.name}: ${e.message}`;
   }
 }
+const NO_CAPTURE = 'Não foi possível capturar a tela. Escolha outra tela ou janela e tente de novo.';
 async function explainFailure(e) {
   const src = await refreshSource().catch(() => null);
-  if (!src || !src.name || src.available) return say(`Erro ao iniciar: ${e.name} - ${e.message}`);
+  if (!src || !src.name || src.available) return say(NO_CAPTURE, `${e.name}: ${e.message}`);
   // o Windows não lista janelas minimizadas. A escolha continua: trocar sozinho para o monitor
   // mostraria a tela inteira a quem clicasse de novo sem ler
   say(`Não encontrei "${src.name}". Se ela estiver minimizada, abra e comece de novo. Se foi fechada, escolha outra.`);
@@ -116,10 +117,11 @@ async function refreshSource() {
   return s;
 }
 async function chooseSource(s) {
-  await post('/source', { id: s.id, name: s.name });
-  $('sourceName').textContent = s.name;
+  const r = await command('/source', { id: s.id, name: s.name });
   $('picker').close();
-  if (stream) switchSource().catch(e => say('Erro ao trocar a tela: ' + e.message));
+  if (!r) return;
+  $('sourceName').textContent = s.name;
+  if (stream) switchSource().catch(e => say(NO_SWITCH, `${e.name}: ${e.message}`));
   else { stillAt = 0; refreshStill(); }
 }
 function sourceCard(s, selected) {
@@ -136,7 +138,7 @@ $('pickSource').onclick = async () => {
   const grid = $('pickGrid');
   grid.textContent = 'Procurando telas e janelas...';
   $('picker').showModal();
-  const [list, cur] = await Promise.all([getJson('/sources').catch(() => []), refreshSource()]);
+  const [list, cur] = await Promise.all([getJson('/sources').catch(() => []), refreshSource().catch(() => ({}))]);
   grid.textContent = list.length ? '' : 'Não foi possível listar as telas. Feche esta janela e tente de novo.';
   for (const [title, items] of [['Monitores', list.filter(s => s.screen)], ['Janelas abertas', list.filter(s => !s.screen)]]) {
     if (!items.length) continue;
@@ -146,6 +148,7 @@ $('pickSource').onclick = async () => {
   }
 };
 // troca o que está sendo transmitido sem derrubar quem está assistindo
+const NO_SWITCH = 'Não foi possível trocar. Os seus amigos continuam vendo a tela de antes.';
 async function switchSource() {
   const fresh = await capture(), old = videoTrack();
   if (!stream) return stopTracks(fresh); // parou enquanto trocava

@@ -53,6 +53,7 @@ registerProcessor('pcm', PCM);`;
 const WORKLET_URL = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
 
 const WITH_SOUND = 'Você está no ar, com som.', NO_SOUND = 'Você está no ar, sem som.';
+const SOUND_FAILED = 'Você está no ar, mas o som não funcionou. Pare e comece de novo para tentar outra vez.';
 let actx = null, audioNode = null;
 let audioLog = '', audioMsg = WITH_SOUND;
 
@@ -82,14 +83,13 @@ function onAudioInfo(text) {
   if (!stream) return;
   const ok = /OK discord=(\S+)/.exec(text);
   if (ok) {
-    audioLog = $('status').title = '';
+    audioLog = '';
     // "sistema": o Windows não deixou separar o Discord
     audioMsg = ok[1] === 'sistema' && !prefs.discord ? 'Você está no ar, mas o áudio do Discord está indo junto.' : WITH_SOUND;
     say($('audio').checked ? audioMsg : NO_SOUND);
   } else if (/ERR|EXIT/.test(text)) {
     audioLog = [audioLog, text.trim().replace(/\s*\n\s*/g, ' | ')].filter(Boolean).join(' | ');
-    say('Você está no ar, mas o som não funcionou. Pare e comece de novo para tentar outra vez.');
-    $('status').title = audioLog; // detalhe técnico ao parar o mouse
+    say(SOUND_FAILED, audioLog);
   }
 }
 

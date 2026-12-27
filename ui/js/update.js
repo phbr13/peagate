@@ -47,5 +47,8 @@ function onUpdate(u) {
   upTimer = setTimeout(pollUpdate, ['checking', 'downloading', 'installing'].includes(u.state) ? 1000 : 5000);
 }
 const pollUpdate = () => getJson('/update').then(onUpdate).catch(() => { upTimer = setTimeout(pollUpdate, 5000); });
-const updateAction = action => post('/update', { action }).then(r => r.json()).then(onUpdate);
+async function updateAction(action) {
+  const r = await command('/update', { action });
+  if (r) onUpdate(await r.json());
+}
 $('upYes').onclick = () => updateAction('install');

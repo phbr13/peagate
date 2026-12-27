@@ -238,7 +238,7 @@ document.documentElement.dataset.theme = loadSaved('prefs').theme || 'padrao';
           <li>Clique em <b>Começar a transmitir</b>.</li>
           <li>Copie o link e mande para os seus amigos. Eles assistem pelo navegador, sem instalar o Peagate.</li>
         </ol>
-        <p class="hint">O link muda toda vez que você abre o Peagate. Se fechar o programa, mande o link novo.</p>
+        <p class="hint">O link muda toda vez que você abre o Peagate. Se fechar o programa, mande o link novo. Fechar também encerra a transmissão, então ele pergunta antes.</p>
       </section>
 
       <section id="g-watch">
@@ -290,6 +290,7 @@ document.documentElement.dataset.theme = loadSaved('prefs').theme || 'padrao';
         <h2>Problemas comuns</h2>
         <details><summary>O Peagate fica pedindo para conectar o Radmin VPN</summary><p>Abra o Radmin VPN e confira se ele está ligado. O Peagate continua sozinho.</p></details>
         <details><summary>O link não abre para o meu amigo</summary><p>Confira se ele está com o Radmin VPN ligado, na mesma rede que você, e se o link é o mais recente. Vocês precisam estar em uma <b>Rede privada</b>.</p></details>
+        <details><summary>Aparece que o meu amigo não respondeu</summary><p>O Peagate dele pode ter fechado, ou o Radmin VPN de um de vocês está desligado. Confira os dois e clique em <b>Tentar de novo</b>.</p></details>
         <details><summary>Aparece "Falta essa pessoa adicionar você também"</summary><p>O seu amigo precisa adicionar o seu IP no Peagate dele e estar com o programa aberto.</p></details>
         <details><summary>A transmissão está travando</summary><p>Em <b>Qualidade</b>, escolha <b>Internet lenta</b>. Cada pessoa que assiste usa mais um pouco da sua internet. Para descobrir a causa, ative o <b>modo desenvolvedor</b> em <b>Configurações</b> e veja o <b>Diagnóstico</b>.</p></details>
         <details><summary>O meu jogo perde fps quando eu transmito</summary><p>Isso acontece quando o jogo já usa a placa de vídeo inteira. Nas opções do jogo, limite os fps a um valor um pouco abaixo do que ele costuma fazer. Se ainda pesar, escolha <b>Filmes e vídeos</b> em <b>Qualidade</b>.</p></details>

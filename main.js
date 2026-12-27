@@ -45,7 +45,22 @@ function openWindow() {
   win.webContents.on('render-process-gone', (_, { reason }) => {
     if (reason !== 'clean-exit') reopen(home, reason);
   });
+  win.on('close', confirmClose);
   win.loadURL(home);
+}
+// fechar no ar deixaria todo mundo sem imagem por um clique errado. A atualização já avisou antes
+let asking = false;
+async function confirmClose(e) {
+  if (!state.live || updater.status.state === 'installing') return;
+  e.preventDefault();
+  if (asking) return;
+  asking = true;
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question', title: 'Peagate', message: 'Você está transmitindo. Quer fechar mesmo assim?',
+    detail: 'Seus amigos vão parar de ver a sua tela.', buttons: ['Fechar', 'Continuar transmitindo'], defaultId: 1, cancelId: 1, noLink: true
+  });
+  asking = false;
+  if (response === 0) win.destroy(); // sem passar por aqui de novo
 }
 // a janela travou (falha da placa de vídeo, falta de memória): abre de novo, mas não sem fim
 const MAX_CRASHES = 3, CRASH_TIME = 60000;

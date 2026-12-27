@@ -121,7 +121,9 @@ test('a página de um amigo não abre sites, não baixa e não abre o app dentro
     '/navigate': `<script>location = '${home}'</script>`,
     '/inside': `<iframe src="${home}"></iframe>`
   };
+  const opened = [];
   const bad = http.createServer((req, res) => {
+    opened.push(req.url);
     if (req.url === '/file') { res.setHeader('Content-Disposition', 'attachment; filename=x.txt'); return res.end('x'); }
     res.setHeader('Content-Type', 'text/html');
     res.end(PAGES[req.url]);
@@ -131,7 +133,8 @@ test('a página de um amigo não abre sites, não baixa e não abre o app dentro
     // o amigo de mentira assiste pelo próprio app, então a contagem de janelas diz se abriu outra
     await app.ev(`openScreen('26.9.9.${i + 1}', 'http://${LAN_IP}:${bad.address().port}${path}')`);
   }
-  await sleep(2500);
+  await until(() => Object.keys(PAGES).every(p => opened.includes(p)) && opened.includes('/file'), 'as páginas abrirem');
+  await sleep(2000);
   bad.close();
   bad.closeAllConnections();
   assert.deepEqual([app.reported('opened'), app.reported('downloaded')], [[], []]);

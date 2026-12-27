@@ -94,14 +94,14 @@ async function openApp({ port, dir, friends, sound = false, env = {} }) {
   });
   let log = '';
   child.stderr.on('data', d => { log += d; });
-  const app = { pid: child.pid, dir: data };
+  const app = { pid: child.pid, dir: data, done: child.done };
 
   async function pages() {
     const debug = /DevTools listening on ws:\/\/([^/]+)/.exec(log);
     return debug ? (await fetch(`http://${debug[1]}/json`)).json() : [];
   }
   app.page = async start => connect(await until(async () => (await pages()).find(p => p.url.startsWith(start)), 'abrir ' + start));
-  // o que o hook.js anotou: 'opened', 'downloaded' e 'broke'
+  // o que o hook.js anotou: 'opened', 'downloaded', 'asked' e 'broke'
   app.reported = what => [...log.matchAll(new RegExp(`\\[test\\] ${what} (.*)`, 'g'))].map(m => m[1].trim());
   app.attach = async () => {
     const target = await until(async () => (await pages()).find(p => /^http:\/\/localhost:\d+\/host\.html/.test(p.url)), 'a janela abrir', 30000);
@@ -115,6 +115,8 @@ async function openApp({ port, dir, friends, sound = false, env = {} }) {
   // programas que este app abriu; os de outro Peagate aberto no PC não contam
   app.children = name => execFileSync('powershell', ['-NoProfile', '-Command',
     `(Get-CimInstance Win32_Process -Filter "ParentProcessId=${child.pid} and Name='${name}'").ProcessId`]).toString().trim().split(/\s+/).filter(Boolean).map(Number);
+  // sem /f, o Windows pede para a janela fechar, como no X dela
+  app.clickClose = () => execFileSync('taskkill', ['/pid', String(child.pid)], { stdio: 'ignore' });
   // fecha como a pessoa fecharia, para o que está guardado chegar ao disco
   app.quit = async () => {
     app.cmd?.('Browser.close');

@@ -85,7 +85,7 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 
 /* ---- transmitir ---- */
 .cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;align-items:start}
-.stage{--bar:color-mix(in srgb,var(--line) 65%,var(--stone));position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;border:6px solid var(--line)}
+.stage{--bar:color-mix(in srgb,var(--line) 65%,var(--stone));position:relative;aspect-ratio:16/9;max-height:max(120px,calc(100vh - 330px));border-radius:12px;overflow:hidden;background:#000;border:6px solid var(--line)}
 .stage img,.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .stage img{opacity:.38}
 .stage img:not([src]){display:none}
@@ -182,7 +182,10 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 
 /* ---- tela do amigo ---- */
 .screens{flex:1;position:relative;background:#000}
-.screenframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.screenbox,.screenframe,.cover{position:absolute;inset:0;width:100%;height:100%}
+.screenframe{border:0;background:#000}
+.cover{display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;background:var(--ground)}
+.cover .hint{max-width:400px;margin-bottom:6px}
 
 /* ---- janelas por cima ---- */
 dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:22px;max-width:calc(100% - 40px)}
@@ -221,7 +224,7 @@ dialog::backdrop{background:#000000b8}
 #gateHelp p{margin-bottom:14px}
 
 /* ---- telas menores e movimento ---- */
-@media(max-width:1020px){.cols{grid-template-columns:minmax(0,1fr)}.side section+section{padding-top:22px}.stage{max-height:50vh;margin:0 auto;width:100%}}
-@media(max-width:760px){.sidebar{width:192px;padding-inline:8px}.content{padding:22px 20px}.controls,.duo{grid-template-columns:1fr}.opt{grid-template-columns:minmax(0,1fr) 160px}}
+@media(max-width:1020px){.cols{grid-template-columns:minmax(0,1fr)}.side section+section{padding-top:22px}.stage{max-height:max(120px,min(50vh,100vh - 330px));margin:0 auto;width:100%}}
+@media(max-width:760px){.sidebar{width:192px;padding-inline:8px}.content{padding:22px 20px}.duo{grid-template-columns:1fr}.opt{grid-template-columns:minmax(0,1fr) 160px}}
 @media(prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
 [data-anim=off] *,[data-anim=off] ::after{transition:none !important;animation:none !important}
