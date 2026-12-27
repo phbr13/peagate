@@ -1,11 +1,10 @@
 // Som do PC, sem o Discord e sem o próprio Peagate. Quem captura é o audiocap.exe,
 // que entrega o som cru (PCM 16 bits, 48 kHz, estéreo) pela saída padrão.
 const fs = require('fs');
-const path = require('path');
 const { spawn } = require('child_process');
+const exePath = require('./exe');
 
-// no app instalado o código fica dentro do app.asar, mas um .exe precisa estar fora dele
-const EXE = path.join(__dirname, '..', 'audiocap.exe').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
+const EXE = exePath('audiocap.exe');
 const FRAME = 4; // bytes por amostra: 2 canais de 16 bits
 const DISCORD_OPENED = 3; // código de saída combinado com o audiocap.cpp
 

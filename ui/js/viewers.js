@@ -1,4 +1,4 @@
-// Quem está assistindo, e a conexão da janela com o programa (main.js).
+// Quem está assistindo, e a conexão da janela com o programa (src/server.js).
 const WAITING = 'Esperando você começar';
 const rows = new Map(); // id -> { li, stats, ip, name, self, out }; self = é este mesmo PC
 

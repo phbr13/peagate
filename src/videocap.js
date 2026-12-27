@@ -1,13 +1,13 @@
 // Imagem da tela. Quem captura é o videocap.exe, que entrega cada quadro pela placa de vídeo,
-// sem passar pela memória. Daqui ele segue para a janela do app (preload.js e stream.js).
+// sem passar pela memória. Daqui ele segue para a janela do app (preload.js e capture.js).
 // Se algo falhar, a janela usa a captura do próprio Chrome.
 const fs = require('fs');
-const path = require('path');
 const { spawn } = require('child_process');
 const { ipcMain, screen, sharedTexture } = require('electron');
+const exePath = require('./exe');
 const sources = require('./sources');
 
-const EXE = path.join(__dirname, '..', 'videocap.exe').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
+const EXE = exePath('videocap.exe');
 
 const running = new Map(); // número da captura -> processo
 let nextId = 1;

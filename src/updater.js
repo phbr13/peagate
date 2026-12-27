@@ -33,7 +33,7 @@ function install() {
 }
 
 function start() {
-  // só a versão instalada tem este arquivo; a cópia portátil e o "npm start" não se atualizam
+  // só a versão instalada tem este arquivo; o "npm start" não se atualiza
   if (!app.isPackaged || !fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) return;
   ({ autoUpdater } = require('electron-updater'));
   autoUpdater.autoDownload = false;
