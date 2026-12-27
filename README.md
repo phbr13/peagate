@@ -236,6 +236,14 @@ npm start
 - `PEAGATE_USERDATA`: outra pasta para amigos e configurações.
 - `PEAGATE_NO_ANNOUNCE`: não avisa os seus amigos que você está no ar.
 
+Antes de enviar uma mudança, rode os testes, que levam cerca de um minuto:
+
+```powershell
+npm test
+```
+
+Eles abrem o app várias vezes, sem som e fora da tela. O Radmin não precisa estar ligado, mas o PC precisa estar em uma rede.
+
 Para gerar o instalador, use `npm run build`. Ele fica em `dist/`.
 
 O `audiocap.exe` e o `videocap.exe` já vêm prontos. Se mudar o `audiocap.cpp` ou o `videocap.cpp`, recompile no MSYS2 (MinGW64):
