@@ -17,21 +17,24 @@ function pick(list) {
   return screens.find(s => s.display_id === main) || screens[0] || null;
 }
 
-async function get(thumbnailSize = NO_THUMB) {
-  try { return await desktopCapturer.getSources({ types: TYPES, thumbnailSize }); }
+async function get(types, thumbnailSize = NO_THUMB) {
+  try { return await desktopCapturer.getSources({ types, thumbnailSize }); }
   catch (e) { console.error('lista de telas:', e.message); return []; }
 }
 
+// Só procura no tipo escolhido: com as janelas junto, a foto de um monitor levava o dobro do tempo
+const getChosen = async thumbnailSize => pick(await get([chosen ? chosen.id.split(':')[0] : 'screen'], thumbnailSize));
+
 module.exports = {
   choose(id, name) { chosen = id ? { id: String(id), name: String(name || '') } : null; },
-  current: async () => pick(await get()),
+  current: () => getChosen(),
   // name null = monitor principal; available false = a janela escolhida foi fechada
   async describe(withThumb) {
-    const src = pick(await get(withThumb ? { width: 960, height: 540 } : NO_THUMB));
+    const src = await getChosen(withThumb ? { width: 960, height: 540 } : NO_THUMB);
     return { id: src && src.id, name: chosen && chosen.name, available: !!src, thumb: withThumb && src ? src.thumbnail.toDataURL() : undefined };
   },
   async list() {
-    const all = await get({ width: 320, height: 180 });
+    const all = await get(TYPES, { width: 320, height: 180 });
     return all.map(s => ({ id: s.id, name: s.name, screen: s.id.startsWith('screen:'), thumb: s.thumbnail.toDataURL() }));
   }
 };

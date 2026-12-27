@@ -84,9 +84,14 @@ function showPreview() {
 // com um jogo em tela cheia por cima, desenhar a prévia seria peso à toa
 document.addEventListener('visibilitychange', showPreview);
 // imagem parada, atrás das grades, do que vai ser transmitido
+const STILL_FRESH = 5000; // ms; tirar a foto pesa, e quem alterna entre janelas volta várias vezes
+let stillAt = 0;
 async function refreshStill() {
-  if (stream || !shareVisible()) return;
+  if (stream || !shareVisible() || Date.now() - stillAt < STILL_FRESH) return;
+  const at = stillAt = Date.now();
   const { thumb } = await getJson('/source?thumb=1').catch(() => ({}));
+  if (at !== stillAt) return; // escolheu outra tela enquanto esta foto chegava
+  if (!thumb) stillAt = 0;
   if (thumb) $('still').src = thumb; else $('still').removeAttribute('src');
 }
 window.addEventListener('focus', refreshStill);
@@ -115,7 +120,7 @@ async function chooseSource(s) {
   $('sourceName').textContent = s.name;
   $('picker').close();
   if (stream) switchSource().catch(e => say('Erro ao trocar a tela: ' + e.message));
-  else refreshStill();
+  else { stillAt = 0; refreshStill(); }
 }
 function sourceCard(s, selected) {
   const b = btn('', () => chooseSource(s), 'src' + (selected ? ' on' : ''));
