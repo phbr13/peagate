@@ -1,7 +1,7 @@
 {
   "name": "peagate",
   "productName": "Peagate",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Compartilhamento de tela via Radmin VPN",
   "author": "phbr13",
   "license": "MIT",
