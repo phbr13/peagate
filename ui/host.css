@@ -206,6 +206,7 @@ dialog::backdrop{background:#000000b8}
 .src span{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #update,.toast{background:var(--raised);border-radius:12px;box-shadow:0 10px 34px #000000b3}
 #update{position:fixed;z-index:15;animation:chega .2s cubic-bezier(.2,.8,.3,1);right:20px;bottom:20px;width:350px;max-width:calc(100% - 40px);padding:18px;border:1px solid var(--amber)}
+body:has(#update:not([hidden])) .content{padding-bottom:230px} /* para o aviso não cobrir o fim da página */
 #update p{margin:4px 0 14px;color:var(--muted)}
 #update progress{width:100%;accent-color:var(--amber)}
 #toast{position:fixed;z-index:16;left:50%;bottom:24px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;max-width:calc(100% - 40px);pointer-events:none}

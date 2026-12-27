@@ -329,7 +329,9 @@ function enter(name) {
 $('jform').onsubmit = e => {
   e.preventDefault();
   const name = $('nome').value.trim();
-  if (name) enter(name); else $('nome').focus();
+  if (!name) return $('nome').focus();
+  try { localStorage.setItem('peagate-nome', name); } catch {} // navegador que não deixa guardar
+  enter(name);
 };
 sound.onclick = () => { audioOn = true; initAudio(); };
 $('again').onclick = () => { tellApp(false); location.reload(); };
@@ -337,6 +339,7 @@ $('again').onclick = () => { tellApp(false); location.reload(); };
 fetch('/whoami').then(r => r.json()).catch(() => ({})).then(d => {
   if (d.self || d.nickname) return enter(d.self ? 'Você' : d.nickname);
   $('join').hidden = false;
-  $('nome').focus();
+  try { $('nome').value = localStorage.getItem('peagate-nome') || ''; } catch {}
+  $('nome').select();
 });
 </script></body></html>

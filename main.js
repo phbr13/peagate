@@ -25,6 +25,7 @@ const audiocap = require('./src/audiocap');
 const videocap = require('./src/videocap');
 const server = require('./src/server');
 const updater = require('./src/updater');
+const place = require('./src/window');
 
 let win = null;
 // pedido feito pela página do app; as telas dos amigos abrem dentro dela, em iframes
@@ -36,7 +37,7 @@ function openOutside(url) {
   if (/^https?:\/\//i.test(url)) shell.openExternal(url);
 }
 function openWindow() {
-  win = new BrowserWindow({ width: 1180, height: 800, minWidth: 720, minHeight: 540, autoHideMenuBar: true, backgroundColor: '#111112', icon: path.join(__dirname, 'icon.ico'), webPreferences: { preload: path.join(__dirname, 'preload.js') } });
+  win = new BrowserWindow({ ...place.options(), minWidth: 720, minHeight: 540, autoHideMenuBar: true, backgroundColor: '#111112', icon: path.join(__dirname, 'icon.ico'), webPreferences: { preload: path.join(__dirname, 'preload.js') } });
   const home = `http://localhost:${state.port}/host.html`;
   win.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: 'deny' }; });
   // e também não pode trocar a página do app por outra
@@ -45,6 +46,7 @@ function openWindow() {
   win.webContents.on('render-process-gone', (_, { reason }) => {
     if (reason !== 'clean-exit') reopen(home, reason);
   });
+  place.follow(win);
   win.on('close', confirmClose);
   win.loadURL(home);
 }

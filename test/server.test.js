@@ -114,6 +114,18 @@ test('se a conexão cair, volta sozinha com quem está assistindo', async () => 
 });
 
 // ---- a tela de um amigo ----
+test('quem entra pelo link não digita o nome toda vez', async () => {
+  await app.ev(`openScreen('${LAN_IP}', '${app.link()}')`);
+  const page = await app.page('http://' + LAN_IP);
+  await page.until("!$('join').hidden");
+  assert.equal(await page.ev("$('nome').value"), '');
+  await page.ev("$('nome').value = 'Pessoa Azul'; $('jform').requestSubmit()");
+  await app.until("rows.size === 1 && [...rows.values()][0].name === 'Pessoa Azul'");
+  await page.ev('setTimeout(() => location.reload(), 50)');
+  await page.until("!$('join').hidden && $('nome').value === 'Pessoa Azul'");
+  await app.ev(`closeScreen('${LAN_IP}')`);
+  await app.until('rows.size === 0');
+});
 test('a página de um amigo não abre sites, não baixa e não abre o app dentro dela', async () => {
   const home = `http://localhost:${app.port}/host.html`;
   const PAGES = {

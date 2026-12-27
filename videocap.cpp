@@ -4,6 +4,7 @@
 // quadro sim, um nao (37 fps), mesmo pedindo 60. Aqui o intervalo minimo e desligado.
 //
 // Uso: videocap.exe --pai=PID --fps=60 (--janela=HWND | --x=N --y=N, um ponto do monitor)
+//      videocap.exe --escondidas   so lista as janelas que nao sao programas (ver notProgram)
 // Saida:   F <vaga> <handle em hexa> <largura> <altura>   um quadro pronto (o handle ja vale no pai)
 //          ACABOU   a janela foi fechada
 // Entrada: R <vaga>  o quadro foi usado, a vaga pode ser reaproveitada
@@ -78,8 +79,18 @@ template <class T> HRESULT factory(const wchar_t* name, T** out) {
     return hr;
 }
 
+// Avisos do Windows e sobreposicoes: ficam fora do Alt+Tab, ou por cima de tudo sem aceitar o foco.
+// Um jogo, mesmo sem borda, nao tem essas marcas
+BOOL CALLBACK notProgram(HWND w, LPARAM) {
+    LONG_PTR s = GetWindowLongPtrW(w, GWL_EXSTYLE);
+    bool overlay = (s & WS_EX_NOACTIVATE) && (s & WS_EX_TOPMOST);
+    if (IsWindowVisible(w) && !(s & WS_EX_APPWINDOW) && ((s & WS_EX_TOOLWINDOW) || overlay)) printf("%llu\n", (unsigned long long)(ULONG_PTR)w);
+    return TRUE;
+}
+
 int main(int argc, char** argv) {
     setvbuf(stderr, nullptr, _IONBF, 0);
+    if (argc == 2 && !strcmp(argv[1], "--escondidas")) { EnumWindows(notProgram, 0); return 0; }
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     DWORD parent = 0; HWND window = nullptr; POINT at = {0, 0};
     for (int i = 1; i < argc; i++) {

@@ -89,6 +89,15 @@ test('o botão de transmitir aparece inteiro na menor janela', async () => {
   await app.cmd('Emulation.clearDeviceMetricsOverride');
 });
 
+test('o aviso de versão nova não esconde o fim da página', async () => {
+  await app.cmd('Emulation.setDeviceMetricsOverride', { width: 704, height: 500, deviceScaleFactor: 1, mobile: false });
+  await app.ev("clearTimeout(upTimer); showUpdate({ state: 'available', version: '9.0.0', current: '0.0.1', percent: 0, error: '' }); content.scrollTop = 1e6");
+  const [end, notice] = await app.ev("[$('listEmpty').getBoundingClientRect().bottom, $('update').getBoundingClientRect().top]");
+  assert.ok(end <= notice, `${end} > ${notice}`);
+  await app.ev("showUpdate({ state: 'idle', current: '0.0.1', percent: 0, error: '' })");
+  await app.cmd('Emulation.clearDeviceMetricsOverride');
+});
+
 // ---- quando algo falha ----
 const cover = "document.querySelector('.cover')";
 test('amigo que não responde: explica, e o botão tenta de novo', async () => {
