@@ -23,6 +23,13 @@ test('o amigo recebe a imagem', async () => {
   await viewer.until("v.videoWidth > 0 && $('s').hidden && !$('bar').hidden", 20000);
   assert.equal(await app.ev('rows.size'), 1);
 });
+test('em Filmes, a imagem e o som esperam 1 segundo; em Jogos, não', async () => {
+  await viewer.until('pc.reserve === 1000');
+  await app.ev("$('preset').value = 'jogos'; $('preset').onchange()");
+  await viewer.until('pc.reserve === 0');
+  await app.ev("$('preset').value = 'filmes'; $('preset').onchange()");
+  await viewer.until('pc.reserve === 1000');
+});
 test('volume, mudo e janela flutuante', async () => {
   await viewer.until("!$('vol').hidden && !!gain");
   await viewer.ev("$('mute').click()");

@@ -1,8 +1,9 @@
 // Vídeo: ajustes de qualidade e a conexão (WebRTC) com cada pessoa que assiste.
 // ---------- ajustes ----------
+// é a predefinição Filmes e vídeos: as duas precisam mudar juntas
 const Q_DEFAULT = {
   qBitrate: '10000', qFps: '30', qMode: 'auto', qRes: '0', qCodec: 'H264',
-  qAudio: '128', qBuffer: '0', qHold: '1', qRoute: 'auto', qCapture: 'own'
+  qAudio: '128', qBuffer: '1000', qHold: '1', qRoute: 'auto', qCapture: 'own'
 };
 const Q_IDS = Object.keys(Q_DEFAULT);
 {
@@ -20,12 +21,14 @@ const qp = () => ({
 });
 
 // predefinições: o caminho simples; os ajustes finos ficam no modo desenvolvedor
+// A reserva só entra em Filmes: numa rede com engasgos, 1 s baixou de 7 para 0,6 travadas por minuto.
+// Num jogo ao vivo, esse atraso atrapalharia a conversa.
 const PRESETS = {
-  jogos: ['Jogos', { qBitrate: '20000', qFps: '60', qMode: 'motion', qRes: '1080' }, 'Movimento suave, com 60 quadros por segundo.'],
-  filmes: ['Filmes e vídeos', { qBitrate: '10000', qFps: '30', qMode: 'auto', qRes: '0' }, 'Imagem bonita, sem pesar no PC nem na internet.'],
-  textos: ['Programas e textos', { qBitrate: '10000', qFps: '30', qMode: 'detail', qRes: '0' }, 'Letras sempre nítidas, mesmo que o movimento fique menos suave.'],
-  leve: ['Internet lenta', { qBitrate: '3000', qFps: '30', qMode: 'auto', qRes: '720' }, 'Gasta pouca internet e pesa menos no PC.'],
-  maxima: ['Máxima', { qBitrate: '40000', qFps: '60', qMode: 'auto', qRes: '0' }, 'Para quem está na mesma casa que você ou quando a internet dos dois é muito boa.']
+  jogos: ['Jogos', { qBitrate: '20000', qFps: '60', qMode: 'motion', qRes: '1080', qBuffer: '0' }, 'Movimento suave, com 60 quadros por segundo.'],
+  filmes: ['Filmes e vídeos', { qBitrate: '10000', qFps: '30', qMode: 'auto', qRes: '0', qBuffer: '1000' }, 'Imagem bonita e leve. Ela chega 1 segundo depois, para travar menos.'],
+  textos: ['Programas e textos', { qBitrate: '10000', qFps: '30', qMode: 'detail', qRes: '0', qBuffer: '0' }, 'Letras sempre nítidas, mesmo que o movimento fique menos suave.'],
+  leve: ['Internet lenta', { qBitrate: '3000', qFps: '30', qMode: 'auto', qRes: '720', qBuffer: '0' }, 'Gasta pouca internet e pesa menos no PC.'],
+  maxima: ['Máxima', { qBitrate: '40000', qFps: '60', qMode: 'auto', qRes: '0', qBuffer: '0' }, 'Para quem está na mesma casa que você ou quando a internet dos dois é muito boa.']
 };
 const CUSTOM_HINT = 'Os ajustes que você já usava ou escolheu no modo desenvolvedor.';
 const customOption = new Option('Personalizada', 'custom');
@@ -35,6 +38,21 @@ function refreshPreset() {
   customOption.hidden = !!hit && !prefs.dev;
   $('preset').value = hit ? hit[0] : 'custom';
   $('presetHint').textContent = hit ? hit[1][2] : CUSTOM_HINT;
+}
+// Até a 0.6.0, a reserva não fazia parte da predefinição. Quem já tinha uma escolhida continua nela,
+// com a reserva nova, em vez de virar Personalizada. Só uma vez: depois, vale o que a pessoa escolher.
+const Q_VERSION = 2;
+function oldReserve(saved) {
+  const old = { ...Q_DEFAULT, qBuffer: '0', ...saved };
+  const hit = Object.values(PRESETS).find(([, v]) => Object.keys(v).every(k => k === 'qBuffer' || old[k] === v[k]));
+  return hit ? hit[1].qBuffer : old.qBuffer;
+}
+{
+  const saved = loadSaved('quality');
+  if (Object.keys(saved).length && saved.version !== Q_VERSION) {
+    $('qBuffer').value = oldReserve(saved);
+    saveQuality();
+  }
 }
 refreshPreset();
 $('preset').onchange = () => {
@@ -53,9 +71,12 @@ function setQuality(v) {
   qualityChanged(changed);
 }
 const RECONNECT = ['qCodec', 'qAudio', 'qRoute']; // só mudam refazendo a conexão
+function saveQuality() {
+  saveSettings('quality', { ...Object.fromEntries(Q_IDS.map(k => [k, $(k).value])), version: Q_VERSION });
+}
 function qualityChanged(changed) {
   if (changed.includes('qCapture')) ownCapture = CAN_CAPTURE;
-  saveSettings('quality', Object.fromEntries(Q_IDS.map(k => [k, $(k).value])));
+  saveQuality();
   refreshPreset();
   if (!stream) return;
   applyTrackHints();
