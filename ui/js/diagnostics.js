@@ -33,6 +33,8 @@ const HOLD_NEAR = 0.9;
 function holding(pc, target, room) {
   const s = pc.speed;
   if (!s || !pc.asked || !target) return '?';
+  // no último nível do alívio, o pedido ao codificador é menor do que o resto permitiria
+  if (pc.relief && relieved(pc.relief.level, sourceHeight()).kbps < pc.asked) return 'alívio';
   // o pedido ao codificador é o menor destes valores: escolhido, dividido entre as pessoas, limite do app e estimativa
   const own = Math.min(wantKbps(), s.wall || Infinity);
   if (target >= pc.asked * HOLD_NEAR && (pc.room || Infinity) >= own) {
@@ -63,16 +65,20 @@ async function measure(id, pc) {
   const person = diagnosis.get(row.ip);
   if (videoTrack()) diagCapture = videoTrack().own ? 'do Peagate' : 'do Chrome';
   person.name = row.name;
-  person.list.push({
+  const m = {
     at: Math.round((Date.now() - diagStart) / 1000), conn: pc.offerId,
     want: qp().kbps / 1000, mbps: d('bytes') * 8 / secs / 1e6, target: (out.targetBitrate || 0) / 1e6,
     source: source ? source.framesPerSecond || 0 : 0, fps: d('frames') / secs, height: out.frameHeight || 0,
     encode: d('encoded') ? d('encode') / d('encoded') * 1000 : 0, limit: out.qualityLimitationReason,
     room: room / 1000, wall: s.wall / 1000, floor: s.floor / 1000, holds: holding(pc, (out.targetBitrate || 0) / 1000, room),
     rtt: pair ? pair.currentRoundTripTime * 1000 : 0, loss: d('sent') > 0 ? Math.max(0, d('lost') / d('sent')) : 0, again: d('again'),
-    path: pathOf(report, pair), took: pc.took / 1000, codec: codec ? codec.mimeType.slice(6) : '?', encoder: out.encoderImplementation || '?', seen
-  });
+    path: pathOf(report, pair), took: pc.took / 1000, codec: codec ? codec.mimeType.slice(6) : '?', encoder: out.encoderImplementation || '?', seen,
+    level: pc.relief.level
+  };
+  m.behind = isBehind(m);
+  person.list.push(m);
   if (person.list.length > DIAG_MAX) person.list.shift();
+  await relieve(pc, m, sourceHeight());
 }
 setInterval(async () => {
   if (!stream || !peers.size) return;
@@ -89,7 +95,7 @@ const median = list => list.length ? [...list].sort((a, b) => a - b)[Math.floor(
 const BLAME = {
   net: 'A conexão entre vocês não deu conta: os dados se perderam ou demoraram a chegar.',
   sender: 'O PC de quem transmite não conseguiu preparar a imagem a tempo.',
-  viewer: 'Os dados chegaram bem, mas o PC de quem assiste não conseguiu mostrar a tempo.',
+  viewer: 'Os dados chegaram bem, mas o aparelho de quem assiste não conseguiu mostrar a tempo.',
   unknown: 'Não deu para saber a causa com certeza.'
 };
 // recent: a medição em que travou e as duas anteriores, porque a imagem trava um pouco depois da causa
@@ -99,6 +105,7 @@ function blame(recent, usualRtt) {
   // com a conexão muito abaixo do pedido, o app envia menos quadros de propósito
   if (recent.some(x => x.target < x.want * 0.3)) return 'net';
   if (recent.some(x => x.limit === 'cpu' || x.source >= MOVING && x.fps < x.source * 0.7)) return 'sender';
+  if (recent.some(x => x.behind)) return 'viewer';
   if (m.seen.dropped > m.seen.fps * 0.1 || m.seen.decode > 700 / m.fps) return 'viewer';
   return 'unknown';
 }
@@ -115,20 +122,27 @@ function analyse({ list }) {
     frozen += m.seen.frozen;
     count[blame(list.slice(Math.max(0, i - 2), i + 1), usualRtt)]++;
   });
+  const watched = list.filter(m => m.seen && !m.seen.hidden), behind = steady.filter(m => m.behind);
   const [cause] = Object.entries(count).sort((a, b) => b[1] - a[1])[0];
-  const slow = steady.filter(m => m.limit === 'bandwidth' && m.target < m.want * 0.7);
+  const slow = steady.filter(m => m.limit === 'bandwidth' && !m.level && m.target < m.want * 0.7);
   return {
     freezes, frozen, usualRtt, cause: freezes ? cause : null, watched: list.some(m => m.seen),
     slow: steady.length ? slow.length / steady.length : 0, reached: median(slow.map(m => m.target)),
+    behind: watched.length ? behind.length / watched.length : 0, delay: Math.max(0, ...behind.map(m => m.seen.delay)) / 1000,
+    eased: list.length ? list.filter(m => m.level).length / list.length : 0,
     again: new Set(list.map(m => m.conn)).size - 1
   };
 }
+const BEHIND_PART = 0.03; // menos que isso é um tropeço
+const percent = part => `${Math.max(1, Math.round(part * 100))}%`;
 const one = n => n.toFixed(1).replace('.', ',');
 function conclusions(person) {
   const a = analyse(person), text = [];
   if (!a.watched) return ['Ainda sem números de quem assiste.'];
-  text.push(a.freezes ? `${a.freezes === 1 ? 'Travou 1 vez' : `Travou ${a.freezes} vezes`}, ${one(a.frozen)} s no total. ${BLAME[a.cause]}` : 'Sem travamentos.');
-  if (a.slow > 0.2) text.push(`A qualidade ficou abaixo da escolhida em ${Math.round(a.slow * 100)}% do tempo, porque a conexão só aguentou uns ${one(a.reached)} Mbps.`);
+  text.push(a.freezes ? `${a.freezes === 1 ? 'Travou 1 vez' : `Travou ${a.freezes} vezes`}, ${one(a.frozen)} s no total. ${BLAME[a.cause]}` : a.behind > BEHIND_PART ? 'A imagem não chegou a congelar.' : 'Sem travamentos.');
+  if (a.behind > BEHIND_PART) text.push(`O aparelho de quem assiste não acompanhou em ${percent(a.behind)} do tempo, e a imagem atrasou até ${one(a.delay)} s.`);
+  if (a.eased) text.push(`Para ajudar, o app deixou a imagem mais leve só para essa pessoa em ${percent(a.eased)} do tempo.`);
+  if (a.slow > 0.2) text.push(`A qualidade ficou abaixo da escolhida em ${percent(a.slow)} do tempo, porque a conexão só aguentou uns ${one(a.reached)} Mbps.`);
   if (a.again > 0) text.push(a.again === 1 ? 'A conexão foi refeita 1 vez.' : `A conexão foi refeita ${a.again} vezes.`);
   return text;
 }
@@ -155,6 +169,7 @@ function showDiagnosis() {
     return line;
   }));
 }
+const RELIEF_NAMES = ['-', '720p', '5Mbps']; // os níveis do relief.js
 const orDash = n => (n > 0 && Number.isFinite(n) ? one(n) : '-');
 const COLUMNS = [
   ['tempo', m => clock(m.at)],
@@ -164,7 +179,8 @@ const COLUMNS = [
   ['ida-volta', m => Math.round(m.rtt)], ['perda%', m => one(m.loss * 100)], ['reenvios', m => m.again],
   ['travou', m => m.seen && m.seen.freezes ? `${m.seen.freezes}x${one(m.seen.frozen)}s` : '-'], ['descartou', m => m.seen ? m.seen.dropped : '-'],
   ['espera', m => m.seen ? Math.round(m.seen.delay) : '-'], ['escondida', m => m.seen && m.seen.hidden ? 'sim' : '-'], ['limitado-por', m => m.limit],
-  ['estimativa', m => orDash(m.room)], ['limite-app', m => orDash(m.wall)], ['piso', m => orDash(m.floor)], ['segura', m => m.holds || '?']
+  ['estimativa', m => orDash(m.room)], ['limite-app', m => orDash(m.wall)], ['piso', m => orDash(m.floor)], ['segura', m => m.holds || '?'],
+  ['alívio', m => RELIEF_NAMES[m.level] || '-']
 ];
 const table = list => [COLUMNS.map(([name]) => name), ...list.map(m => COLUMNS.map(([, value]) => String(value(m))))]
   .map(cells => cells.map((c, i) => c.padStart(COLUMNS[i][0].length + 2)).join('')).join('\r\n');
@@ -183,7 +199,8 @@ async function diagnosisReport() {
   }
   text.push('', 'tela, envia e mostra são quadros por segundo. prepara, decodifica, ida-volta e espera são milissegundos.',
     'estimativa (a internet, segundo o Chrome), limite-app e piso são Mbps. segura diz o que impede de enviar mais:',
-    'Chrome (a estimativa dele), limite (o do app), degrau (o app ainda está subindo), divisão (entre as pessoas) ou - (nada).');
+    'Chrome (a estimativa dele), limite (o do app), degrau (o app ainda está subindo), divisão (entre as pessoas), alívio ou - (nada).',
+    'alívio é a imagem mais leve para quem não acompanha: 720p (com 30 fps e até 10 Mbps) ou, se não bastar, 5Mbps.');
   return text.join('\r\n');
 }
 $('diagSave').onclick = async () => {
