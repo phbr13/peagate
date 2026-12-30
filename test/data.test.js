@@ -123,3 +123,38 @@ test('só aceita IPs que existem no Radmin', async () => {
     assert.equal(await app.ev(`post('/friends/remove', { ip: '${old}' }).then(() => ${inList(old)})`), false);
   } finally { await app.close(); }
 });
+
+// ---- a reserva de 1 segundo, só em Filmes e vídeos ----
+const FILMES = { qBitrate: '10000', qFps: '30', qMode: 'auto', qRes: '0' };
+const CHOICE = "[$('preset').value, $('qBuffer').value].join()";
+test('quem já usava uma qualidade continua nela, com a reserva certa', async () => {
+  const dir = tempDir();
+  writeJson(dir, 'settings.json', { quality: { ...FILMES, qCodec: 'H264', qAudio: '128', qBuffer: '0', qHold: '1', qRoute: 'auto', qCapture: 'own' } });
+  let app = await openApp({ port: 18230, dir });
+  assert.equal(await app.ev(CHOICE), 'filmes,1000');
+  assert.match(await app.ev("$('presetHint').textContent"), /1 segundo depois/);
+  const old = saved => app.ev(`oldReserve(${JSON.stringify(saved)})`);
+  const jogos = { qBitrate: '20000', qFps: '60', qMode: 'motion', qRes: '1080' };
+  assert.equal(await old({ ...FILMES, qBuffer: '500' }), '1000'); // também aparecia como Filmes
+  assert.equal(await old(jogos), '0'); // de antes de existir a reserva
+  assert.equal(await old({ ...jogos, qBuffer: '1000' }), '0');
+  assert.equal(await old({ ...jogos, qRes: '720', qBuffer: '500' }), '500'); // Personalizada: não mexe
+  // depois de atualizar, a escolha da pessoa vale, inclusive a reserva automática em Filmes
+  await app.ev("$('qBuffer').value = '0'; $('qBuffer').onchange()");
+  assert.equal(await app.ev(CHOICE), 'custom,0');
+  await app.quit();
+  app = await openApp({ port: 18230, dir });
+  assert.equal(await app.ev(CHOICE), 'custom,0');
+  // cada qualidade traz a sua reserva
+  const all = await app.ev("Object.keys(PRESETS).map(k => { $('preset').value = k; $('preset').onchange(); return [$('preset').value, $('qBuffer').value].join(); })");
+  assert.deepEqual(all, ['jogos,0', 'filmes,1000', 'textos,0', 'leve,0', 'maxima,0']);
+  await app.quit();
+  removeDir(dir);
+});
+test('quem instala agora começa em Filmes e vídeos, com a reserva', async () => {
+  const app = await openApp({ port: 18240 });
+  assert.equal(await app.ev(CHOICE), 'filmes,1000');
+  await app.ev("$('qBitrate').value = '3000'; $('qBitrate').onchange(); $('qReset').click()");
+  assert.equal(await app.ev(CHOICE), 'filmes,1000');
+  await app.close();
+});
