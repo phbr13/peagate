@@ -151,10 +151,23 @@ test('quem já usava uma qualidade continua nela, com a reserva certa', async ()
   await app.quit();
   removeDir(dir);
 });
-test('quem instala agora começa em Filmes e vídeos, com a reserva', async () => {
-  const app = await openApp({ port: 18240 });
-  assert.equal(await app.ev(CHOICE), 'filmes,1000');
+test('quem instala agora começa em Jogos, e continua nele', async () => {
+  const dir = tempDir();
+  let app = await openApp({ port: 18240, dir });
+  assert.equal(await app.ev(CHOICE), 'jogos,0');
+  await app.quit();
+  app = await openApp({ port: 18240, dir }); // na segunda vez, não pode parecer alguém de uma versão antiga
+  assert.equal(await app.ev(CHOICE), 'jogos,0');
   await app.ev("$('qBitrate').value = '3000'; $('qBitrate').onchange(); $('qReset').click()");
+  assert.equal(await app.ev(CHOICE), 'jogos,0');
+  await app.quit();
+  removeDir(dir);
+});
+test('quem já usava o app e nunca escolheu a qualidade continua em Filmes e vídeos', async () => {
+  const dir = tempDir();
+  fs.mkdirSync(path.join(dir, 'Local Storage')); // o que sobra de qualquer versão que já abriu
+  const app = await openApp({ port: 18240, dir });
   assert.equal(await app.ev(CHOICE), 'filmes,1000');
-  await app.close();
+  await app.quit();
+  removeDir(dir);
 });

@@ -1,25 +1,5 @@
 // Vídeo: ajustes de qualidade e a conexão (WebRTC) com cada pessoa que assiste.
 // ---------- ajustes ----------
-// é a predefinição Filmes e vídeos: as duas precisam mudar juntas
-const Q_DEFAULT = {
-  qBitrate: '10000', qFps: '30', qMode: 'auto', qRes: '0', qCodec: 'H264',
-  qAudio: '128', qBuffer: '1000', qHold: '1', qRoute: 'auto', qCapture: 'own'
-};
-const Q_IDS = Object.keys(Q_DEFAULT);
-{
-  const saved = loadSaved('quality');
-  Q_IDS.forEach(k => {
-    $(k).value = saved[k] || Q_DEFAULT[k];
-    if (!$(k).value) $(k).value = Q_DEFAULT[k]; // opção que não existe mais
-  });
-}
-const qp = () => ({
-  kbps: Number($('qBitrate').value), fps: Number($('qFps').value),
-  mode: $('qMode').value, res: Number($('qRes').value), codec: $('qCodec').value,
-  audio: Number($('qAudio').value) * 1000, buffer: Number($('qBuffer').value), hold: $('qHold').value === '1',
-  route: $('qRoute').value, capture: $('qCapture').value
-});
-
 // predefinições: o caminho simples; os ajustes finos ficam no modo desenvolvedor
 // A reserva só entra em Filmes: numa rede com engasgos, 1 s baixou de 7 para 0,6 travadas por minuto.
 // Num jogo ao vivo, esse atraso atrapalharia a conversa.
@@ -30,6 +10,26 @@ const PRESETS = {
   leve: ['Internet lenta', { qBitrate: '3000', qFps: '30', qMode: 'auto', qRes: '720', qBuffer: '0' }, 'Gasta pouca internet e pesa menos no PC.'],
   maxima: ['Máxima', { qBitrate: '40000', qFps: '60', qMode: 'auto', qRes: '0', qBuffer: '0' }, 'Para quem está na mesma casa que você ou quando a internet dos dois é muito boa.']
 };
+// quem instala agora começa em Jogos
+const Q_DEFAULT = { ...PRESETS.jogos[1], qCodec: 'H264', qAudio: '128', qHold: '1', qRoute: 'auto', qCapture: 'own' };
+// até a 0.6.0, era Filmes: quem já usava o app e nunca escolheu continua nela
+const Q_BEFORE = { ...Q_DEFAULT, ...PRESETS.filmes[1] };
+const Q_IDS = Object.keys(Q_DEFAULT);
+{
+  const saved = loadSaved('quality'), first = window.savedSettings && !savedSettings.all.used && !Object.keys(saved).length;
+  const start = first ? Q_DEFAULT : Q_BEFORE;
+  Q_IDS.forEach(k => {
+    $(k).value = saved[k] || start[k];
+    if (!$(k).value) $(k).value = start[k]; // opção que não existe mais
+  });
+}
+const qp = () => ({
+  kbps: Number($('qBitrate').value), fps: Number($('qFps').value),
+  mode: $('qMode').value, res: Number($('qRes').value), codec: $('qCodec').value,
+  audio: Number($('qAudio').value) * 1000, buffer: Number($('qBuffer').value), hold: $('qHold').value === '1',
+  route: $('qRoute').value, capture: $('qCapture').value
+});
+
 const CUSTOM_HINT = 'Os ajustes que você já usava ou escolheu no modo desenvolvedor.';
 const customOption = new Option('Personalizada', 'custom');
 $('preset').append(...Object.entries(PRESETS).map(([k, [name]]) => new Option(name, k)), customOption);
@@ -43,16 +43,15 @@ function refreshPreset() {
 // com a reserva nova, em vez de virar Personalizada. Só uma vez: depois, vale o que a pessoa escolher.
 const Q_VERSION = 2;
 function oldReserve(saved) {
-  const old = { ...Q_DEFAULT, qBuffer: '0', ...saved };
+  const old = { ...Q_BEFORE, qBuffer: '0', ...saved };
   const hit = Object.values(PRESETS).find(([, v]) => Object.keys(v).every(k => k === 'qBuffer' || old[k] === v[k]));
   return hit ? hit[1].qBuffer : old.qBuffer;
 }
 {
   const saved = loadSaved('quality');
-  if (Object.keys(saved).length && saved.version !== Q_VERSION) {
-    $('qBuffer').value = oldReserve(saved);
-    saveQuality();
-  }
+  if (Object.keys(saved).length && saved.version !== Q_VERSION) $('qBuffer').value = oldReserve(saved);
+  // grava também a primeira escolha: sem isso, na segunda abertura ninguém mais seria novo
+  if (saved.version !== Q_VERSION) saveQuality();
 }
 refreshPreset();
 $('preset').onchange = () => {
