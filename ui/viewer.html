@@ -40,6 +40,7 @@ button:hover{background:var(--amber-hi)}
   <img src="/logo.png" alt="">
   <p id="stxt" role="status"></p>
   <button id="again" hidden>Entrar de novo</button>
+  <button id="leave" hidden>Sair da tela cheia</button>
 </div>
 
 <div id="join" class="screen" hidden>
@@ -84,9 +85,9 @@ const tellApp = over => { if (parent !== window) parent.postMessage({ over }, '*
 const ON_MESSAGE = {
   joined() { retries = 0; say('Você entrou. A tela aparece aqui quando a transmissão começar.'); },
   signal(m) { chain = chain.then(() => handle(m.data)).catch(console.error); },
-  stopped() { drop(); say('A transmissão parou. Se ela voltar, aparece aqui sozinha.'); },
+  stopped() { drop(); leaveFull(); say('A transmissão parou. Se ela voltar, aparece aqui sozinha.'); },
   notallowed() { notAllowed = true; }, // continua tentando, caso liberem
-  ended() { ws.close(); } // quem transmite fechou ou recarregou: tenta voltar
+  ended() { leaveFull(); ws.close(); } // quem transmite fechou ou recarregou: tenta voltar
 };
 function connect(name) {
   const sock = ws = new WebSocket(`ws://${location.host}/ws`);
@@ -100,6 +101,7 @@ function connect(name) {
     if (m.type === 'already-connected' && retries > 0 && retries < 8) return;
     finalState = true;
     drop();
+    leaveFull();
     say(FINAL[m.type]);
     $('again').hidden = !CAN_RETURN.includes(m.type);
     tellApp(true);
@@ -278,8 +280,13 @@ $('slider').oninput = () => { muted = false; localStorage.setItem('peagate-volum
 $('mute').onclick = toggleMute;
 
 // ---------- tela cheia e janela flutuante ----------
+// Sem transmissão, a tela cheia só esconderia o menu do app. Numa queda da conexão ela fica,
+// porque a imagem costuma voltar logo, e aí o botão mostra como sair.
+function leaveFull() { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+document.addEventListener('fullscreenchange', () => { $('leave').hidden = !document.fullscreenElement; });
+$('leave').onclick = leaveFull;
 $('fs').onclick = () => {
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (document.fullscreenElement) leaveFull();
   else document.documentElement.requestFullscreen().catch(console.error);
 };
 $('pip').hidden = !document.pictureInPictureEnabled;
@@ -300,8 +307,9 @@ function wake() {
 for (const e of ['pointermove', 'pointerdown', 'keydown']) document.addEventListener(e, wake);
 v.ondblclick = () => $('fs').click();
 document.addEventListener('keydown', e => {
-  if (e.target.id === 'nome' || e.ctrlKey || e.altKey || e.metaKey || $('bar').hidden) return;
+  if (e.target.id === 'nome' || e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key.toLowerCase();
+  if ($('bar').hidden) return k === 'f' && leaveFull(); // sem imagem, só dá para sair
   if (k === 'f') $('fs').click();
   if (k === 'm' && !$('vol').hidden) toggleMute();
   if (k === 'p' && !$('pip').hidden) $('pip').click();

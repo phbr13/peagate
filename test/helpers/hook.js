@@ -34,6 +34,8 @@ class BrowserWindow extends electron.BrowserWindow {
   constructor(options) {
     report('window', JSON.stringify([options.width, options.height]));
     super({ ...options, x: -5000, y: 0, focusable: false, skipTaskbar: true });
+    // o que o F11 faz; o teste pede escrevendo no console da página
+    this.webContents.on('console-message', e => { if (e.message === '[test] f11') this.setFullScreen(!this.isFullScreen()); });
   }
   maximize() { report('maximized', ''); } // de verdade, ela apareceria na tela
 }
