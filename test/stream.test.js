@@ -48,6 +48,41 @@ test('assistindo, clicar em Assistir não recarrega', async () => {
   await sleep(700);
   assert.equal(await app.ev('loads'), 0);
 });
+// ---- tela cheia: quem assiste nunca fica preso nela ----
+const FULL = '!!document.fullscreenElement';
+const goFull = async () => {
+  await sleep(800); // a janela leva um instante para mudar de tamanho
+  await viewer.ev("$('fs').click()");
+  await viewer.until(FULL);
+  await sleep(800);
+  assert.equal(await app.ev(FULL), true);
+};
+const free = () => Promise.all([viewer.until('!document.fullscreenElement'), app.until('!document.fullscreenElement')]);
+test('com o F11, a tela do amigo também sai da tela cheia', async () => {
+  await goFull();
+  await app.ev("console.log('[test] f11')");
+  await free();
+});
+test('numa queda, a tela cheia continua, com um botão e o F para sair', async () => {
+  for (const leave of ["$('leave').click()", "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))"]) {
+    await goFull();
+    await viewer.ev('ws.close()');
+    await viewer.until("!$('s').hidden && $('bar').hidden");
+    assert.equal(await viewer.ev(`${FULL} && $('leave').getBoundingClientRect().height > 0`), true);
+    await viewer.ev(leave);
+    await free();
+    await viewer.until("$('leave').hidden");
+    await viewer.until("v.videoWidth > 0 && !$('bar').hidden", 20000);
+  }
+});
+test('quando a transmissão para, sai da tela cheia sozinho', async () => {
+  await goFull();
+  await app.ev('stopStream()');
+  await free();
+  assert.match(await viewer.ev("$('stxt').textContent"), /^A transmissão parou/);
+  await app.ev("$('start').click()");
+  await viewer.until("v.videoWidth > 0 && !$('bar').hidden", 20000);
+});
 test('tirado, volta pelo botão Entrar de novo e pelo Assistir', async () => {
   await app.ev("switchTab('share')");
   await app.ev(button('Tirar'));

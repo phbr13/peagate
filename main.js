@@ -47,6 +47,11 @@ function openWindow() {
     if (reason !== 'clean-exit') reopen(home, reason);
   });
   place.follow(win);
+  // o F11 tira só a janela da tela cheia: a tela do amigo continuava por cima do menu, sem saída
+  win.on('leave-full-screen', () => {
+    if (win.isFullScreen()) return; // já voltou para ela
+    win.webContents.executeJavaScript('document.fullscreenElement && document.exitFullscreen()').catch(() => {});
+  });
   win.on('close', confirmClose);
   win.loadURL(home);
 }
