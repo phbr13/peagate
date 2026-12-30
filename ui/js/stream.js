@@ -17,6 +17,7 @@ async function startStream() {
     if (stream !== s) return; // parou enquanto ainda começava
     resetDiagnosis();
     reliefs.clear();
+    wentDirect.clear();
     setLive(true);
     play('start');
     tx({ type: 'live' });

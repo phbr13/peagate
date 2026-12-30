@@ -153,6 +153,8 @@ let offers = 0;
 function closePeer(id) {
   const pc = peers.get(id);
   if (!pc) return;
+  dropNext(pc);
+  dropProbe(pc);
   pc.onconnectionstatechange = null;
   pc.close();
   peers.delete(id);
@@ -160,13 +162,21 @@ function closePeer(id) {
   paceCapture();
 }
 const startPeers = () => rows.forEach((_, id) => startPeer(id));
-async function startPeer(id) {
-  closePeer(id);
+// a ligação por trás (comeback.js) que não vingou, ou que não serve mais
+function dropNext(pc) {
+  if (!pc.next) return;
+  pc.next.onconnectionstatechange = null;
+  pc.next.close();
+  pc.next = null;
+}
+// behind: prepara outra ligação, só pelo direto, sem mexer na que está valendo
+async function startPeer(id, behind = null) {
+  if (behind) dropNext(behind); else closePeer(id);
   const servers = iceServers(), pc = new RTCPeerConnection({ iceServers: servers }), n = pc.offerId = ++offers;
   pc.relief = reliefFor(rows.get(id).ip);
-  peers.set(id, pc);
+  if (behind) behind.next = pc; else peers.set(id, pc);
   paceCapture();
-  const current = () => peers.get(id) === pc;
+  const current = () => peers.get(id) === pc || !!behind && peers.get(id) === behind && behind.next === pc;
   chooseRoute(pc);
   setCodec(pc.addTransceiver(videoTrack(), { direction: 'sendonly', streams: [stream], sendEncodings: [encodingFor(null, pc.relief)] }));
   // o som vai em outro grupo para o Chrome não sincronizar: ele demora muito, e a página de quem assiste faz melhor
@@ -178,24 +188,31 @@ async function startPeer(id) {
   };
   // se a conexão cair de vez, refaz sozinho
   pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'failed') setTimeout(() => { if (current()) startPeer(id); }, 1000);
+    if (pc.connectionState === 'failed') setTimeout(() => {
+      if (peers.get(id) === pc) startPeer(id); else if (current()) dropNext(behind);
+    }, 1000);
   };
   try {
     await pc.setLocalDescription(await pc.createOffer());
-    if (current()) tx({ type: 'signal', to: id, data: { n, sound, servers, buffer: qp().buffer, sdp: { type: 'offer', sdp: withRoute(pc.localDescription.sdp) } } });
+    if (current()) tx({ type: 'signal', to: id, data: { n, sound, servers, behind: !!behind, buffer: qp().buffer, sdp: { type: 'offer', sdp: withRoute(pc.localDescription.sdp) } } });
   } catch (e) { if (current()) throw e; } // a pessoa saiu ou a conexão foi refeita: tudo bem
 }
 async function onSignal({ from, data }) {
-  const pc = peers.get(from);
-  if (!pc || !data || data.n !== pc.offerId) return;
+  if (data && data.probing) return onProbeSignal(from, data);
+  const main = peers.get(from);
+  const pc = main && data && [main, main.next].find(x => x && x.offerId === data.n);
+  if (main && data && data.ready && !pc) return startPeer(from); // trocou bem na hora em que desistimos dela
+  if (!pc) return;
+  if (data.ready) return pc !== main && useNext(from, main);
   if (data.seen) return noteSeen(pc, data.seen);
   // vem da rede: o que não tem o formato certo é ignorado
   if (data.ice) return typeof data.ice.candidate === 'string' && pc.route.offer(data.ice, () => pc.addIceCandidate(data.ice).catch(() => {}));
   if (!data.sdp || typeof data.sdp.sdp !== 'string') return;
   try {
+    pc.canSwap = !!data.canSwap;
     pc.answeredAt = performance.now();
     await applyAnswer(pc, mungeAnswer(withRoute(data.sdp.sdp)));
-    pc.route.answered();
+    if (pc === main) pc.route.answered(); // a de trás é só pelo direto
     await applyParams(pc);
   } catch (e) { console.error('resposta de quem assiste:', e.message); } // saiu no meio, ou mandou algo inválido
 }

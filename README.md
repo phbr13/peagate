@@ -186,7 +186,7 @@ flowchart LR
   P <-- página e sinalização<br>HTTP e WebSocket --> N
 ```
 
-- **Transmissão.** Vai de um PC para o outro por WebRTC, sem servidor do Peagate no meio. Primeiro tenta ir direto, dentro de casa ou pela internet; se não conseguir em 3 segundos, vai pela rede do Radmin VPN. Cada pessoa que assiste tem a própria conexão, então o envio cresce com o público. O formato pode ser H.264, H.265, VP9, AV1 ou VP8. Ao começar, o Peagate mede a internet com rajadas curtas para chegar logo na qualidade escolhida.
+- **Transmissão.** Vai de um PC para o outro por WebRTC, sem servidor do Peagate no meio. Primeiro tenta ir direto, dentro de casa ou pela internet; se não conseguir em 3 segundos, vai pela rede do Radmin VPN. Se o caminho direto cair no meio, o app testa ele de novo e só volta se estiver melhor que o Radmin. Cada pessoa que assiste tem a própria conexão, então o envio cresce com o público. O formato pode ser H.264, H.265, VP9, AV1 ou VP8. Ao começar, o Peagate mede a internet com rajadas curtas para chegar logo na qualidade escolhida.
 - **Imagem.** O `videocap.exe` captura o monitor ou a janela com o Windows Graphics Capture e entrega cada quadro pela placa de vídeo. Se ele não funcionar no seu PC, o Peagate usa a captura do Chrome, que pode entregar menos quadros.
 - **Áudio.** O `audiocap.exe` usa a captura por processo do Windows (WASAPI) para pegar o som do PC sem o Discord e sem o próprio Peagate.
 - **Página de quem assiste.** O Peagate abre um servidor local na porta 8080, ou na próxima livre. Ele entrega a página e combina a conexão. O link leva um código que muda a cada abertura.
