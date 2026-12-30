@@ -24,6 +24,7 @@ test('o amigo recebe a imagem', async () => {
   assert.equal(await app.ev('rows.size'), 1);
 });
 test('em Filmes, a imagem e o som esperam 1 segundo; em Jogos, não', async () => {
+  await app.ev("$('preset').value = 'filmes'; $('preset').onchange()");
   await viewer.until('pc.reserve === 1000');
   await app.ev("$('preset').value = 'jogos'; $('preset').onchange()");
   await viewer.until('pc.reserve === 0');

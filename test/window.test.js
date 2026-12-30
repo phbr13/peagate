@@ -27,7 +27,7 @@ test('predefinições e ajustes finos combinam', async () => {
   await app.ev("$('qFps').value = '30'; $('qFps').onchange()");
   assert.equal(await app.ev("$('preset').value"), 'custom');
   await app.ev("$('qReset').click()");
-  assert.equal(await app.ev("$('preset').value"), 'filmes');
+  assert.equal(await app.ev("$('preset').value"), 'jogos');
 });
 test('avisa quem entra e quem sai, mas não quando a conexão só pisca', async () => {
   await app.ev(fromServer({ type: 'viewer-join', id: 1, name: 'Pessoa Azul', ip: '26.255.0.1', self: false }));

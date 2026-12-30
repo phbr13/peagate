@@ -1,6 +1,7 @@
 // Peagate: abre a janela e liga as partes do programa. Cada parte tem seu arquivo em src/,
 // e o que aparece na tela está em ui/.
 const { app, BrowserWindow, dialog, ipcMain, session, shell } = require('electron');
+const fs = require('fs');
 const path = require('path');
 
 // Deixa o WebRTC usar o IP real (o do Radmin) em vez de nomes .local
@@ -16,6 +17,8 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 // Opções de desenvolvimento, para testar uma segunda cópia sem atrapalhar a que está aberta:
 // PEAGATE_PORT=8081  PEAGATE_NO_ANNOUNCE=1  PEAGATE_USERDATA=C:\pasta\de\teste
 if (process.env.PEAGATE_USERDATA) app.setPath('userData', process.env.PEAGATE_USERDATA);
+// O Chrome cria esta pasta na primeira abertura. Visto antes de ele começar, diz se o app já foi usado aqui
+const usedBefore = fs.existsSync(path.join(app.getPath('userData'), 'Local Storage'));
 
 const { state } = require('./src/state');
 const store = require('./src/store');
@@ -92,7 +95,7 @@ function start() {
     callback(permission === 'fullscreen' || isMainFrame && permission !== 'openExternal'));
   videocap.listen(isApp);
   store.load();
-  ipcMain.on('settings-read', e => { e.returnValue = isApp(e) ? store.settings() : {}; });
+  ipcMain.on('settings-read', e => { e.returnValue = isApp(e) ? { ...store.settings(), used: usedBefore } : {}; });
   ipcMain.on('settings-save', (e, key, value) => { if (isApp(e)) store.saveSetting(key, value); });
   discovery.start();
   updater.start();
