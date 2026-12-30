@@ -124,3 +124,45 @@ test('em internet fraca, o limite continua segurando', () => {
     assert.ok(mean > capacity * 0.8 && mean < capacity && max < capacity * 1.25, `${capacity}: média ${mean}, máximo ${max}`);
   }
 });
+
+// ---- aparelho que não acompanha (ui/js/relief.js) ----
+// Um aparelho de mentira: cost(minutos) é quantos ms ele leva para abrir um quadro em 1080p.
+// O que não dá tempo de mostrar vira atraso, como no celular em que medimos.
+async function watchWith({ cost, minutes = 10, network = false, settings = {} }) {
+  let now = 0;
+  const page = vm.createContext({ performance: { now: () => now }, applyParams: async () => {}, qp: () => ({ fps: 60, res: 1080, kbps: 20000, buffer: 0, ...settings }) });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'ui/js/relief.js'), 'utf8'), page);
+  const { reliefFor, relieve, relieved } = vm.runInContext('({ reliefFor, relieve, relieved })', page);
+  const pc = { relief: reliefFor('26.255.0.5') }, levels = [];
+  let delay = 30, changes = 0;
+  for (; now < minutes * 60000; now += 2000) {
+    const sent = relieved(pc.relief.level, 1080), decode = cost(now / 60000) * (sent.height / 1080) ** 2;
+    const shown = Math.min(sent.fps, 1000 / decode);
+    // o Chrome desiste do que ficou para trás e pula para o ao vivo
+    delay = network ? 3000 : shown < sent.fps ? delay + 2000 * (1 - shown / sent.fps) : 30;
+    if (delay > 6000) delay = 200;
+    const was = pc.relief.level;
+    await relieve(pc, { fps: sent.fps, seen: { fps: network ? 15 : shown, decode, delay, hidden: 0 } }, 1080);
+    if (pc.relief.level !== was) changes++;
+    levels.push(pc.relief.level);
+  }
+  return { levels, changes, last: levels[levels.length - 1] };
+}
+test('aparelho que cansa é aliviado em segundos e não fica no sobe e desce', async () => {
+  const { levels, changes, last } = await watchWith({ cost: min => (min < 1 ? 9 : 45), minutes: 20 });
+  assert.deepEqual([...new Set(levels.slice(0, 30))], [0], 'enquanto acompanha, nada muda');
+  const full = levels.slice(30).filter(l => !l).length * 2;
+  assert.equal(levels[30 + 4], 1, `alivia em até 8 s: ${levels.slice(30, 40)}`);
+  assert.ok(last >= 1 && changes <= 7 && full <= 24, `${changes} mudanças e ${full} s sem alívio, em 19 minutos cansado`);
+});
+test('aparelho bom, internet ruim ou descanso: a imagem inteira', async () => {
+  assert.equal((await watchWith({ cost: () => 9 })).changes, 0, 'aparelho bom');
+  assert.equal((await watchWith({ cost: () => 4, network: true })).changes, 0, 'o atraso é da internet');
+  assert.equal((await watchWith({ cost: min => (min < 3 ? 45 : 6) })).last, 0, 'o aparelho descansou');
+});
+test('o alívio não passa do que foi escolhido nem repete níveis iguais', async () => {
+  const { levels } = await watchWith({ cost: () => 200, settings: { fps: 30, res: 720, kbps: 3000 } });
+  assert.deepEqual([...new Set(levels)], [0], 'já estava no mais leve');
+  const lean = await watchWith({ cost: () => 200, settings: { fps: 30, res: 720, kbps: 10000 } });
+  assert.ok(!lean.levels.includes(1) && lean.levels.includes(2), 'já estava igual ao primeiro nível: vai direto ao segundo');
+});

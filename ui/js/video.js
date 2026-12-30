@@ -81,12 +81,16 @@ function paceCapture() {
   const t = videoTrack(), { fps } = qp();
   if (t && t.own) t.own.setFps(peers.size ? fps : $('preview').hidden ? IDLE_FPS : Math.min(fps, PREVIEW_FPS));
 }
-function encodingFor(pc) {
-  const { fps, res } = qp();
-  const t = videoTrack(), h = (t && (t.own ? t.own.height : t.getSettings().height)) || 1080;
+function sourceHeight() {
+  const t = videoTrack();
+  return (t && (t.own ? t.own.height : t.getSettings().height)) || 1080;
+}
+// relief: o alívio de quem não está acompanhando (relief.js)
+function encodingFor(pc, relief = pc && pc.relief) {
+  const h = sourceHeight(), most = relieved(relief ? relief.level : 0, h);
   return {
-    maxBitrate: Math.round((pc ? pc.asked = askKbps(pc) : wantKbps()) * 1000), maxFramerate: fps,
-    scaleResolutionDownBy: res && h > res ? h / res : 1,
+    maxBitrate: Math.round(Math.min(pc ? pc.asked = askKbps(pc) : wantKbps(), most.kbps) * 1000), maxFramerate: most.fps,
+    scaleResolutionDownBy: h / most.height,
     priority: 'high', networkPriority: 'high'
   };
 }
@@ -159,11 +163,12 @@ const startPeers = () => rows.forEach((_, id) => startPeer(id));
 async function startPeer(id) {
   closePeer(id);
   const servers = iceServers(), pc = new RTCPeerConnection({ iceServers: servers }), n = pc.offerId = ++offers;
+  pc.relief = reliefFor(rows.get(id).ip);
   peers.set(id, pc);
   paceCapture();
   const current = () => peers.get(id) === pc;
   chooseRoute(pc);
-  setCodec(pc.addTransceiver(videoTrack(), { direction: 'sendonly', streams: [stream], sendEncodings: [encodingFor()] }));
+  setCodec(pc.addTransceiver(videoTrack(), { direction: 'sendonly', streams: [stream], sendEncodings: [encodingFor(null, pc.relief)] }));
   // o som vai em outro grupo para o Chrome não sincronizar: ele demora muito, e a página de quem assiste faz melhor
   stream.getAudioTracks().forEach(t => pc.addTransceiver(t, { direction: 'sendonly', streams: [new MediaStream([t])], sendEncodings: [{ maxBitrate: qp().audio, priority: 'high' }] }));
   const sound = stream.getAudioTracks().length > 0;
@@ -203,8 +208,10 @@ async function pollStats() {
   if (!peers.size) return;
   // o tamanho da fonte pode mudar (trocou de janela, janela redimensionada):
   // recalcula a redução de resolução e corrige se mudou
-  const wantScale = encodingFor().scaleResolutionDownBy;
   for (const pc of peers.values()) {
+    const wantScale = encodingFor(null, pc.relief).scaleResolutionDownBy;
+    // menor de propósito: o growImage não deve tentar aumentar
+    if (pc.relief.level && wantScale > encodingFor().scaleResolutionDownBy) pc.smallAt = Infinity;
     const s = pc.getSenders().find(x => x.track && x.track.kind === 'video');
     const [e] = (s && s.getParameters().encodings) || [];
     if (e && Math.abs((e.scaleResolutionDownBy || 1) - wantScale) > 0.01) applyParams(pc);
@@ -230,5 +237,5 @@ async function showStats(id, pc) {
   const limit = LIMITS[out.qualityLimitationReason], codec = report.get(out.codecId);
   row.stats.textContent = limit || parts.join(', ');
   // detalhes técnicos ao parar o mouse
-  row.stats.title = [limit && 'A qualidade baixou para a transmissão não travar', ...parts, codec && codec.mimeType.replace('video/', ''), out.encoderImplementation].filter(Boolean).join(', ');
+  row.stats.title = [limit && 'A qualidade baixou para a transmissão não travar', pc.relief.level && 'Imagem mais leve, porque o aparelho desta pessoa não estava acompanhando', ...parts, codec && codec.mimeType.replace('video/', ''), out.encoderImplementation].filter(Boolean).join(', ');
 }

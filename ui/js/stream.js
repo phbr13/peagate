@@ -16,6 +16,7 @@ async function startStream() {
     const audioError = $('audio').checked ? await addAudio(s) : '';
     if (stream !== s) return; // parou enquanto ainda começava
     resetDiagnosis();
+    reliefs.clear();
     setLive(true);
     play('start');
     tx({ type: 'live' });

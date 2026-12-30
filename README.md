@@ -155,7 +155,7 @@ O Peagate dele pode ter fechado, ou o Radmin VPN de um de vocês está desligado
 Ele precisa adicionar o seu IP no Peagate dele e estar com o programa aberto.
 
 **A transmissão está travando**<br>
-Em **Qualidade**, escolha **Internet lenta**. Cada pessoa que assiste usa mais um pouco da sua internet.
+Em **Qualidade**, escolha **Internet lenta**. Cada pessoa que assiste usa mais um pouco da sua internet. Se o celular ou o PC de alguém não acompanhar, o Peagate deixa a imagem mais leve só para essa pessoa.
 
 **Meu amigo não vê a imagem**<br>
 Em **Configurações**, ative o **modo desenvolvedor** e troque o **Formato do vídeo**.

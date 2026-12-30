@@ -162,6 +162,7 @@ test('o relatório aponta a causa certa das travadas', async () => {
     ['poucos quadros de quem transmite', `i => i > 9 ? { fps: 25, ${FROZE} } : 0`, 'sender'],
     ['processador de quem transmite', `i => i > 9 ? { limit: 'cpu', ${FROZE} } : 0`, 'sender'],
     ['PC de quem assiste', 'i => i > 9 ? { seen: { freezes: 1, frozen: .5, decode: 30, fps: 30 } } : 0', 'viewer'],
+    ['aparelho atrasado', 'i => i > 9 ? { behind: true, seen: { freezes: 1, frozen: .5, decode: 16, fps: 40 } } : 0', 'viewer'],
     ['sem pista, não inventa', `i => i > 9 ? { ${FROZE} } : 0`, 'unknown']
   ];
   for (const [name, change, cause] of CAUSES) assert.equal((await analyse(change)).cause, cause, name);
@@ -170,6 +171,11 @@ test('o relatório aponta a causa certa das travadas', async () => {
   assert.equal((await analyse('i => ({ seen: null })')).watched, false, 'sem números de quem assiste');
   assert.deepEqual(await app.ev("(() => { const f = {}; noteSeen(f, { fps: '<img>', freezes: -5, frozen: {}, x: 9, decode: '1e999' }); return f.seen; })()"),
     { fps: 0, freezes: 0, frozen: 0, dropped: 0, decode: 0, delay: 0, hidden: 0 });
+});
+test('o relatório avisa quando o aparelho não acompanhou, mesmo sem congelar', async () => {
+  const text = await app.ev("conclusions({ list: samples(i => i > 9 ? { behind: true, level: 1, seen: { fps: 20, decode: 45, delay: 4000 } } : 0) }).join(' ')");
+  assert.match(text, /^A imagem não chegou a congelar\. O aparelho de quem assiste não acompanhou em 50% do tempo, e a imagem atrasou até 4,0 s\. .*mais leve só para essa pessoa em 50% do tempo/);
+  assert.equal(await app.ev('conclusions({ list: samples(i => 0) }).join()'), 'Sem travamentos.');
 });
 test('o relatório diz o que segura os Mbps', async () => {
   // room, wall e asked em kbps; ceiling em bps
@@ -180,10 +186,11 @@ test('o relatório diz o que segura os Mbps', async () => {
   assert.equal(await holds(pc(2000, 2000, 90000), 100, 150), 'Chrome', 'o envio está bem abaixo do limite do app');
   assert.equal(await holds(pc(0, 1400, 1400), 1400, 1000), 'Chrome', 'o pedido já veio da estimativa');
   assert.equal(await holds(pc(0, 1400, 1400, 1000000), 1400, 1000), 'degrau');
+  assert.equal(await holds("{ asked: 9000, speed: {}, relief: { level: 2 } }", 5000, 60000), 'alívio');
   assert.equal(await holds('{}', 100, 100), '?');
   const [head, line] = (await app.ev("table([{ ...samples(i => 0)[0], room: 1.26, wall: 0, floor: NaN, holds: 'Chrome' }])")).split('\r\n');
-  assert.match(head, /estimativa +limite-app +piso +segura$/);
-  assert.match(line, / 1,3 +- +- +Chrome$/);
+  assert.match(head, /estimativa +limite-app +piso +segura +alívio$/);
+  assert.match(line, / 1,3 +- +- +Chrome +-$/);
 });
 test('o arquivo do relatório não leva nomes nem IPs', async () => {
   await app.ev(`diagStart = Date.now();
