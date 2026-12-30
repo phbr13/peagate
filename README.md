@@ -100,6 +100,8 @@ Abra o Peagate com o Radmin VPN ligado.
 
 Quem está assistindo aparece em **Assistindo agora**. Ali dá para tirar ou bloquear alguém.
 
+Mande o link só para quem você confia: quando a imagem vai direto de um PC para o outro, vocês podem ver o IP de internet um do outro.
+
 > O link muda toda vez que você abre o Peagate. Se fechar o programa, mande o link novo. Fechar também encerra a transmissão, então ele pergunta antes. Dá para desligar essa pergunta em **Configurações**.
 
 ### 4. Assista à tela de um amigo
@@ -184,12 +186,13 @@ flowchart LR
   P <-- página e sinalização<br>HTTP e WebSocket --> N
 ```
 
-- **Transmissão.** Vai de um PC para o outro por WebRTC, sem servidor do Peagate no meio. Se os dois estão na mesma rede, vai direto; se não, pela rede do Radmin VPN. Cada pessoa que assiste tem a própria conexão, então o envio cresce com o público. O formato pode ser H.264, H.265, VP9, AV1 ou VP8. Ao começar, o Peagate mede a internet com rajadas curtas para chegar logo na qualidade escolhida.
+- **Transmissão.** Vai de um PC para o outro por WebRTC, sem servidor do Peagate no meio. Primeiro tenta ir direto, dentro de casa ou pela internet; se não conseguir em 3 segundos, vai pela rede do Radmin VPN. Cada pessoa que assiste tem a própria conexão, então o envio cresce com o público. O formato pode ser H.264, H.265, VP9, AV1 ou VP8. Ao começar, o Peagate mede a internet com rajadas curtas para chegar logo na qualidade escolhida.
 - **Imagem.** O `videocap.exe` captura o monitor ou a janela com o Windows Graphics Capture e entrega cada quadro pela placa de vídeo. Se ele não funcionar no seu PC, o Peagate usa a captura do Chrome, que pode entregar menos quadros.
 - **Áudio.** O `audiocap.exe` usa a captura por processo do Windows (WASAPI) para pegar o som do PC sem o Discord e sem o próprio Peagate.
 - **Página de quem assiste.** O Peagate abre um servidor local na porta 8080, ou na próxima livre. Ele entrega a página e combina a conexão. O link leva um código que muda a cada abertura.
 - **Amigos no ar.** Enquanto está aberto, o Peagate manda um aviso por UDP, na porta 45899, só para os IPs da sua lista de amigos.
 - **Segurança.** A janela do programa só aceita pedidos do próprio PC. A regra criada no firewall vale apenas para a faixa do Radmin VPN (26.0.0.0/8).
+- **Seu IP de internet.** No caminho direto, você e quem assiste podem ver o IP de internet um do outro. Para descobrir o próprio endereço, os dois PCs perguntam a servidores públicos da Cloudflare e do Google (STUN), que não recebem a imagem nem o som. Para não usar esse caminho, ative o **modo desenvolvedor** e escolha **Só o Radmin** em **Caminho até os amigos**.
 - **Seus dados.** Amigos e configurações ficam só no seu computador.
 
 | Pasta ou arquivo | O que tem |

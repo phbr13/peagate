@@ -125,9 +125,9 @@ function drop() {
   if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
 }
 // "n" é o número da conexão: volta em toda resposta, para uma atrasada não estragar a próxima
-function setup(n, hasSound) {
+function setup(n, hasSound, servers) {
   if (pc) pc.close();
-  const me = pc = new RTCPeerConnection({ iceServers: [] });
+  const me = pc = new RTCPeerConnection({ iceServers: servers || [] });
   me.offerId = n;
   const all = new MediaStream();
   me.ontrack = e => {
@@ -157,9 +157,9 @@ function hold(kind, ms) {
   const r = pc.getReceivers().find(x => x.track.kind === kind);
   if (r && 'jitterBufferTarget' in r) r.jitterBufferTarget = ms || null;
 }
-async function handle({ n, sdp, ice, buffer, sound: hasSound }) {
+async function handle({ n, sdp, ice, buffer, sound: hasSound, servers }) {
   if (sdp) {
-    const me = setup(n, hasSound);
+    const me = setup(n, hasSound, servers); // servers: onde perguntar o próprio endereço (route.js)
     say('Conectando à transmissão...');
     await me.setRemoteDescription(sdp);
     if (pc === me) setBuffer(buffer);

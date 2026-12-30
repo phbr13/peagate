@@ -171,6 +171,20 @@ test('o relatório aponta a causa certa das travadas', async () => {
   assert.deepEqual(await app.ev("(() => { const f = {}; noteSeen(f, { fps: '<img>', freezes: -5, frozen: {}, x: 9, decode: '1e999' }); return f.seen; })()"),
     { fps: 0, freezes: 0, frozen: 0, dropped: 0, decode: 0, delay: 0, hidden: 0 });
 });
+test('o relatório diz o que segura os Mbps', async () => {
+  // room, wall e asked em kbps; ceiling em bps
+  const holds = (pc, target, room) => app.ev(`holding(${pc}, ${target}, ${room})`);
+  const pc = (wall, asked, room, ceiling = 'ceilingFor(qp().kbps)') => `{ asked: ${asked}, room: ${room}, speed: { wall: ${wall}, ceiling: ${ceiling} } }`;
+  assert.equal(await holds(pc(0, 'qp().kbps', 90000), 'qp().kbps', 60000), '-', 'nada segura');
+  assert.equal(await holds(pc(2000, 2000, 90000), 2000, 60000), 'limite');
+  assert.equal(await holds(pc(2000, 2000, 90000), 100, 150), 'Chrome', 'o envio está bem abaixo do limite do app');
+  assert.equal(await holds(pc(0, 1400, 1400), 1400, 1000), 'Chrome', 'o pedido já veio da estimativa');
+  assert.equal(await holds(pc(0, 1400, 1400, 1000000), 1400, 1000), 'degrau');
+  assert.equal(await holds('{}', 100, 100), '?');
+  const [head, line] = (await app.ev("table([{ ...samples(i => 0)[0], room: 1.26, wall: 0, floor: NaN, holds: 'Chrome' }])")).split('\r\n');
+  assert.match(head, /estimativa +limite-app +piso +segura$/);
+  assert.match(line, / 1,3 +- +- +Chrome$/);
+});
 test('o arquivo do relatório não leva nomes nem IPs', async () => {
   await app.ev(`diagStart = Date.now();
     diagnosis.set('26.1.2.3', { label: 'Pessoa 1', name: 'Pessoa Azul', list: samples(i => 0) });

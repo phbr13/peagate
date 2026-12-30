@@ -88,6 +88,7 @@ async function openApp({ port, dir, friends, sound = false, env = {} }) {
   const data = dir || tempDir();
   if (friends) writeJson(data, 'friends.json', friends);
   const child = start(['-r', path.join(__dirname, 'hook.js'), ROOT, '--mute-audio', '--remote-debugging-port=0',
+    '--host-resolver-rules=MAP stun.* ~NOTFOUND', // nenhum teste pergunta o endereço deste PC na internet
     '--disable-backgrounding-occluded-windows'], { // fora da tela, o Chrome pararia de desenhar
     env: { ...process.env, PEAGATE_PORT: String(port), PEAGATE_USERDATA: data, PEAGATE_NO_ANNOUNCE: '1', TEST_RADMIN_IP: RADMIN_IP, ...env },
     stdio: ['ignore', 'ignore', 'pipe']

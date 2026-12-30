@@ -29,6 +29,7 @@ async function applyAnswer(pc, sdp) {
     sent: 0, lost: 0, rest: SPEED_REST[0], next: 0, // degraus do teto
     seen: [], rtts: [], measured: 0, flow: [], losing: false, best: 0, hold: 0, // piso
     wall: 0, rates: [], hitAt: -Infinity, patience: WALL_REST[0], wallNext: 0, wallStep: 0, tried: false, // limite
+    hits: [], own: null, // perda que não depende do envio
     kbps: 0, tight: -Infinity // divisão entre as pessoas
   };
   await pc.setRemoteDescription(limited(pc.speed));
@@ -89,13 +90,46 @@ const WALL_REST = [8000, 120000]; // ms até tentar passar do limite
 const WALL_STEP = [4000, 1500]; // ms entre um aumento e outro, cada vez menores se der certo
 const WALL_GROWTH = 1.15;
 const WALL_MIN = 800; // kbps
+
+// Uma conexão pode ter engasgos próprios, a cada 4 a 6 s, enviando muito ou pouco. O limite tomava
+// cada um por excesso e só descia: entre duas casas, foi de 5 para 0,5 Mbps em 4 minutos.
+// Então, se o envio caiu e a perda não, o limite é largado, e só volta se a perda passar do normal dela.
+const HIT_WINDOW = 12000; // ms em que a perda é medida: pega dois engasgos ou mais
+const HIT_COUNT = 6; // perdas seguidas: as três primeiras são comparadas com as três últimas
+const HIT_LOWER = 0.92; // quanto o envio precisa ter caído para a comparação valer
+const HIT_SAME = 0.7; // a perda precisa cair abaixo disto para o limite estar ajudando
+const HIT_FORGET = 30000; // ms sem perdas: a conexão melhorou, e tudo recomeça
+const OWN_MORE = 1.6; // perda acima disto, mais OWN_EXTRA, já não é só da conexão
+const OWN_EXTRA = 0.015;
+function recentLoss(s) {
+  const z = s.seen[s.seen.length - 1], a = s.seen.find(x => x.t >= z.t - HIT_WINDOW);
+  return { loss: Math.max(0, z.lost - a.lost) / Math.max(1, z.sent - a.sent), kbps: (z.bytes - a.bytes) * 8 / Math.max(1, z.t - a.t) };
+}
+// anota a perda de agora e diz se ela é da própria conexão, e não do que é enviado
+function isOwnLoss(s) {
+  const now = recentLoss(s);
+  if (s.own !== null && now.loss <= s.own * OWN_MORE + OWN_EXTRA) return true;
+  s.hits = [...s.hits, now].slice(-HIT_COUNT);
+  if (s.hits.length < HIT_COUNT) return false;
+  const mean = (list, key) => list.reduce((sum, h) => sum + h[key], 0) / list.length;
+  const first = s.hits.slice(0, HIT_COUNT / 2), last = s.hits.slice(HIT_COUNT / 2);
+  if (mean(last, 'kbps') > mean(first, 'kbps') * HIT_LOWER || mean(last, 'loss') < mean(first, 'loss') * HIT_SAME) return false;
+  s.own = mean(last, 'loss');
+  s.hits = [];
+  s.wall = 0;
+  s.next = 0; // o teto também pode subir já
+  s.rest = SPEED_REST[0];
+  return true;
+}
 function findWall(s, now) {
   if (!s.flow.length) return;
+  if (now - s.hitAt > HIT_FORGET) { s.hits = []; s.own = null; }
   s.rates = [...s.rates, s.flow[s.flow.length - 1]].slice(-40);
   if (s.losing) {
     if (now - s.hitAt < 4000) return; // ainda é a mesma perda
     if (now - s.hitAt > 2 * WALL_REST[1]) s.patience = WALL_REST[0];
     s.hitAt = now;
+    if (isOwnLoss(s)) return;
     // a conexão piorou por outro motivo: o limite continua valendo
     if (Math.max(...s.flow) < s.wall * WALL_OTHER) return;
     // o que passava bem até agora: três quartos das medições ficaram abaixo disto
@@ -199,7 +233,7 @@ async function speedUp(pc) {
   const sent = out.packetsSent - s.sent, lost = (back ? back.packetsLost : 0) - s.lost;
   s.sent = out.packetsSent;
   s.lost += lost;
-  if (lost > sent * LOSS_LIMIT) {
+  if (lost > sent * LOSS_LIMIT && s.own === null) { // a perda da própria conexão não segura o teto
     s.next = now + s.rest;
     s.rest = Math.min(s.rest * 2, SPEED_REST[1]);
   }

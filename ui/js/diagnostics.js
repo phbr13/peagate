@@ -13,6 +13,8 @@ const SEEN = ['fps', 'freezes', 'frozen', 'dropped', 'decode', 'delay', 'hidden'
 function noteSeen(pc, seen) {
   pc.seen = Object.fromEntries(SEEN.map(k => [k, Number.isFinite(seen[k]) ? Math.max(0, seen[k]) : 0]));
 }
+// endereços que só existem dentro de uma casa
+const HOME_IP = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|f[cd]|fe[89ab])/i;
 function pathOf(report, pair) {
   const mine = pair && report.get(pair.localCandidateId), other = pair && report.get(pair.remoteCandidateId);
   if (!mine || !other) return '?';
@@ -20,7 +22,25 @@ function pathOf(report, pair) {
   if (!ips.length) return '?';
   if (ips.some(ip => ip === '::1' || ip.startsWith('127.'))) return 'este mesmo PC';
   if (ips.some(viaRadmin)) return 'Radmin';
-  return ips.some(ip => ip.includes(':')) ? 'direto, por IPv6' : 'rede local';
+  const outside = ips.filter(ip => !HOME_IP.test(ip));
+  // o Chrome esconde o endereço de quem só apareceu durante a ligação (prflx): pode estar em qualquer lugar.
+  // Um nome .local é de alguém da mesma rede
+  if (!outside.length) return other.address || other.candidateType === 'host' ? 'rede local' : 'direto (endereço oculto)';
+  return outside.some(ip => ip.includes(':')) ? 'direto, por IPv6' : 'direto pela internet';
+}
+// Quem segura os Mbps agora. Só lê o que o speed.js já calculou.
+const HOLD_NEAR = 0.9;
+function holding(pc, target, room) {
+  const s = pc.speed;
+  if (!s || !pc.asked || !target) return '?';
+  // o pedido ao codificador é o menor destes valores: escolhido, dividido entre as pessoas, limite do app e estimativa
+  const own = Math.min(wantKbps(), s.wall || Infinity);
+  if (target >= pc.asked * HOLD_NEAR && (pc.room || Infinity) >= own) {
+    if (s.wall && s.wall <= wantKbps()) return 'limite';
+    return wantKbps() < qp().kbps ? 'divisão' : '-';
+  }
+  // a estimativa encostada no teto dos degraus não é a internet: é o app que ainda não deixou subir
+  return s.ceiling < ceilingFor(own) * HOLD_NEAR && room >= s.ceiling / 1000 * HOLD_NEAR ? 'degrau' : 'Chrome';
 }
 async function measure(id, pc) {
   const row = rows.get(id);
@@ -36,6 +56,7 @@ async function measure(id, pc) {
   pc.measured = now;
   pc.seen = null;
   if (!was || now.ts <= was.ts) return;
+  const room = pair && pair.availableOutgoingBitrate ? pair.availableOutgoingBitrate / 1000 : NaN, s = pc.speed || {};
   const d = k => now[k] - was[k], secs = d('ts') / 1000, codec = report.get(out.codecId);
 
   if (!diagnosis.has(row.ip)) diagnosis.set(row.ip, { label: 'Pessoa ' + (diagnosis.size + 1), list: [] });
@@ -47,8 +68,9 @@ async function measure(id, pc) {
     want: qp().kbps / 1000, mbps: d('bytes') * 8 / secs / 1e6, target: (out.targetBitrate || 0) / 1e6,
     source: source ? source.framesPerSecond || 0 : 0, fps: d('frames') / secs, height: out.frameHeight || 0,
     encode: d('encoded') ? d('encode') / d('encoded') * 1000 : 0, limit: out.qualityLimitationReason,
+    room: room / 1000, wall: s.wall / 1000, floor: s.floor / 1000, holds: holding(pc, (out.targetBitrate || 0) / 1000, room),
     rtt: pair ? pair.currentRoundTripTime * 1000 : 0, loss: d('sent') > 0 ? Math.max(0, d('lost') / d('sent')) : 0, again: d('again'),
-    path: pathOf(report, pair), codec: codec ? codec.mimeType.slice(6) : '?', encoder: out.encoderImplementation || '?', seen
+    path: pathOf(report, pair), took: pc.took / 1000, codec: codec ? codec.mimeType.slice(6) : '?', encoder: out.encoderImplementation || '?', seen
   });
   if (person.list.length > DIAG_MAX) person.list.shift();
 }
@@ -111,24 +133,38 @@ function conclusions(person) {
   return text;
 }
 
+// cada vez que a ligação foi feita ou mudou de caminho
+const clock = at => `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`;
+const tookText = m => (Number.isFinite(m.took) ? `a ligação levou ${one(m.took)} s` : 'tempo da ligação desconhecido');
+function paths({ list }) {
+  return list.flatMap((m, i) => {
+    const was = list[i - 1];
+    if (!was || was.conn !== m.conn) return [`${clock(m.at)} ${m.path}, ${tookText(m)}`];
+    return was.path === m.path ? [] : [`${clock(m.at)} mudou para ${m.path}`];
+  });
+}
+
 // ---------- mostrar e salvar ----------
 function showDiagnosis() {
   const people = [...diagnosis.values()];
   $('diagSave').disabled = !people.length;
   $('diagList').replaceChildren(...people.map(p => {
     const line = el('p', 'hint');
-    line.append(el('strong', '', p.name), ': ' + conclusions(p).join(' '));
+    const last = p.list[p.list.length - 1];
+    line.append(el('strong', '', p.name), `: ${conclusions(p).join(' ')} Caminho: ${last.path} (${tookText(last)}).`);
     return line;
   }));
 }
+const orDash = n => (n > 0 && Number.isFinite(n) ? one(n) : '-');
 const COLUMNS = [
-  ['tempo', m => `${Math.floor(m.at / 60)}:${String(m.at % 60).padStart(2, '0')}`],
+  ['tempo', m => clock(m.at)],
   ['Mbps', m => one(m.mbps)], ['alvo', m => one(m.target)], ['pedido', m => m.want],
   ['tela', m => Math.round(m.source)], ['envia', m => Math.round(m.fps)], ['mostra', m => m.seen ? Math.round(m.seen.fps) : '-'],
   ['altura', m => m.height], ['prepara', m => one(m.encode)], ['decodifica', m => m.seen ? one(m.seen.decode) : '-'],
   ['ida-volta', m => Math.round(m.rtt)], ['perda%', m => one(m.loss * 100)], ['reenvios', m => m.again],
   ['travou', m => m.seen && m.seen.freezes ? `${m.seen.freezes}x${one(m.seen.frozen)}s` : '-'], ['descartou', m => m.seen ? m.seen.dropped : '-'],
-  ['espera', m => m.seen ? Math.round(m.seen.delay) : '-'], ['escondida', m => m.seen && m.seen.hidden ? 'sim' : '-'], ['limite', m => m.limit]
+  ['espera', m => m.seen ? Math.round(m.seen.delay) : '-'], ['escondida', m => m.seen && m.seen.hidden ? 'sim' : '-'], ['limitado-por', m => m.limit],
+  ['estimativa', m => orDash(m.room)], ['limite-app', m => orDash(m.wall)], ['piso', m => orDash(m.floor)], ['segura', m => m.holds || '?']
 ];
 const table = list => [COLUMNS.map(([name]) => name), ...list.map(m => COLUMNS.map(([, value]) => String(value(m))))]
   .map(cells => cells.map((c, i) => c.padStart(COLUMNS[i][0].length + 2)).join('')).join('\r\n');
@@ -143,9 +179,11 @@ async function diagnosisReport() {
   ];
   for (const p of diagnosis.values()) {
     const last = p.list[p.list.length - 1];
-    text.push('', `===== ${p.label} =====`, ...conclusions(p), `Caminho: ${last.path}. Formato: ${last.codec} (${last.encoder}). Ida e volta normal: ${Math.round(analyse(p).usualRtt)} ms.`, '', table(p.list));
+    text.push('', `===== ${p.label} =====`, ...conclusions(p), `Caminho: ${last.path}. Formato: ${last.codec} (${last.encoder}). Ida e volta normal: ${Math.round(analyse(p).usualRtt)} ms.`, 'Caminhos usados:', ...paths(p).map(line => '  ' + line), '', table(p.list));
   }
-  text.push('', 'tela, envia e mostra são quadros por segundo. prepara, decodifica, ida-volta e espera são milissegundos.');
+  text.push('', 'tela, envia e mostra são quadros por segundo. prepara, decodifica, ida-volta e espera são milissegundos.',
+    'estimativa (a internet, segundo o Chrome), limite-app e piso são Mbps. segura diz o que impede de enviar mais:',
+    'Chrome (a estimativa dele), limite (o do app), degrau (o app ainda está subindo), divisão (entre as pessoas) ou - (nada).');
   return text.join('\r\n');
 }
 $('diagSave').onclick = async () => {

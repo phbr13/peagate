@@ -158,7 +158,7 @@ function closePeer(id) {
 const startPeers = () => rows.forEach((_, id) => startPeer(id));
 async function startPeer(id) {
   closePeer(id);
-  const pc = new RTCPeerConnection({ iceServers: [] }), n = pc.offerId = ++offers;
+  const servers = iceServers(), pc = new RTCPeerConnection({ iceServers: servers }), n = pc.offerId = ++offers;
   peers.set(id, pc);
   paceCapture();
   const current = () => peers.get(id) === pc;
@@ -177,7 +177,7 @@ async function startPeer(id) {
   };
   try {
     await pc.setLocalDescription(await pc.createOffer());
-    if (current()) tx({ type: 'signal', to: id, data: { n, sound, buffer: qp().buffer, sdp: { type: 'offer', sdp: withRoute(pc.localDescription.sdp) } } });
+    if (current()) tx({ type: 'signal', to: id, data: { n, sound, servers, buffer: qp().buffer, sdp: { type: 'offer', sdp: withRoute(pc.localDescription.sdp) } } });
   } catch (e) { if (current()) throw e; } // a pessoa saiu ou a conexão foi refeita: tudo bem
 }
 async function onSignal({ from, data }) {
@@ -188,6 +188,7 @@ async function onSignal({ from, data }) {
   if (data.ice) return typeof data.ice.candidate === 'string' && pc.route.offer(data.ice, () => pc.addIceCandidate(data.ice).catch(() => {}));
   if (!data.sdp || typeof data.sdp.sdp !== 'string') return;
   try {
+    pc.answeredAt = performance.now();
     await applyAnswer(pc, mungeAnswer(withRoute(data.sdp.sdp)));
     pc.route.answered();
     await applyParams(pc);

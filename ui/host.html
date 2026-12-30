@@ -165,7 +165,7 @@ document.documentElement.dataset.theme = loadSaved('prefs').theme || 'padrao';
           <div class="top"><h2>Transmissão</h2></div>
           <label class="opt"><span>Reserva contra travamentos<small>Quem assiste vê a imagem com esse atraso a mais, e as paradas menores que ele não aparecem.</small></span>
             <select id="qBuffer"><option value="0">Automática</option><option value="200">0,2 segundo</option><option value="500">0,5 segundo</option><option value="1000">1 segundo</option><option value="2000">2 segundos</option></select></label>
-          <label class="opt"><span>Caminho até os amigos<small>O automático tenta a ligação direta e usa o Radmin se ela não funcionar.</small></span>
+          <label class="opt"><span>Caminho até os amigos<small>O automático tenta a ligação direta e usa o Radmin se ela não funcionar. Na direta, vocês podem ver o IP de internet um do outro.</small></span>
             <select id="qRoute"><option value="auto">Automático</option><option value="direct">Só o direto</option><option value="radmin">Só o Radmin</option></select></label>
           <label class="opt"><span>Segurar a qualidade em quedas curtas<small>Sem isso, um engasgo no Wi-Fi derruba a imagem por vários segundos.</small></span>
             <select id="qHold"><option value="1">Ligado</option><option value="0">Desligado</option></select></label>
@@ -174,7 +174,7 @@ document.documentElement.dataset.theme = loadSaved('prefs').theme || 'padrao';
         </section>
         <section class="set">
           <div class="top"><h2>Diagnóstico</h2></div>
-          <div class="opt"><span>Salvar o relatório da transmissão<small>Mostra se o travamento vem do seu PC, da conexão ou do PC de quem assiste. Não leva nomes nem IPs.</small></span><button id="diagSave" disabled>Salvar</button></div>
+          <div class="opt"><span>Salvar o relatório da transmissão<small>Mostra se o travamento vem do seu PC, da conexão ou do PC de quem assiste. Mostra também o caminho usado com cada pessoa. Não leva nomes nem IPs.</small></span><button id="diagSave" disabled>Salvar</button></div>
           <div id="diagList"></div>
         </section>
       </div>
@@ -276,6 +276,7 @@ document.documentElement.dataset.theme = loadSaved('prefs').theme || 'padrao';
           <li><b>Tirar</b> remove a pessoa, mas ela pode voltar pelo link.</li>
           <li><b>Bloquear</b> impede a pessoa de voltar até você fechar o Peagate. Para desfazer antes, vá em <b>Amigos</b>.</li>
         </ul>
+        <p>A imagem tenta ir direto do seu PC para o do seu amigo. Se não der, ela vai pelo Radmin VPN. No caminho direto, vocês podem ver o IP de internet um do outro, então mande o link só para quem você confia.</p>
       </section>
 
       <section id="g-quality">
