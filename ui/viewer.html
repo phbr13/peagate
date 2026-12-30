@@ -66,7 +66,7 @@ const $ = id => document.getElementById(id);
 const v = $('v'), sound = $('sound');
 const say = t => { $('stxt').textContent = t; $('s').hidden = !t; };
 const tx = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
-let ws, pc, chain = Promise.resolve();
+let ws, pc, next, chain = Promise.resolve(); // next: ligação que está sendo preparada por trás
 let audioOn = false, actx, gain, wait, srcNode;
 
 // ---------- conexão com quem transmite ----------
@@ -118,7 +118,8 @@ function connect(name) {
 // ---------- vídeo ----------
 function drop() {
   if (pc) pc.close();
-  pc = null;
+  if (next) next.close();
+  pc = next = null;
   v.srcObject = null;
   if (srcNode) srcNode.disconnect();
   srcNode = null;
@@ -127,14 +128,20 @@ function drop() {
   if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
 }
 // "n" é o número da conexão: volta em toda resposta, para uma atrasada não estragar a próxima
-function setup(n, hasSound, servers) {
-  if (pc) pc.close();
-  const me = pc = new RTCPeerConnection({ iceServers: servers || [] });
+function setup(n, hasSound, servers, behind) {
+  if (pc && !behind) pc.close();
+  if (next) next.close();
+  next = null;
+  const me = new RTCPeerConnection({ iceServers: servers || [] });
+  if (behind) next = me; else pc = me;
   me.offerId = n;
   const all = new MediaStream();
   me.ontrack = e => {
     if (e.track.kind === 'audio' && !hasSound) return; // a parte do som vem vazia
     all.addTrack(e.track);
+    if (pc === me) me.show();
+  };
+  me.show = () => {
     if (v.srcObject !== all) v.srcObject = all;
     v.play().catch(() => {});
     say('');
@@ -142,7 +149,7 @@ function setup(n, hasSound, servers) {
     wake();
     if (audioOn) initAudio(); else sound.hidden = false;
   };
-  me.onicecandidate = e => { if (e.candidate && pc === me) tx({ type: 'signal', data: { n, ice: e.candidate } }); };
+  me.onicecandidate = e => { if (e.candidate && alive(me)) tx({ type: 'signal', data: { n, ice: e.candidate } }); };
   // se o vídeo cair, quem transmite refaz a conexão sozinho; aqui só avisa
   me.onconnectionstatechange = () => {
     if (pc === me && me.connectionState === 'failed') say('A conexão caiu. Tentando de novo...');
@@ -150,25 +157,68 @@ function setup(n, hasSound, servers) {
   return me;
 }
 // quem transmite pode pedir uma reserva: a imagem chega mais tarde, mas passa por cima de paradas curtas
-function setBuffer(ms) {
-  pc.reserve = ms > 0 ? Math.min(ms, 4000) : 0;
-  hold('video', pc.reserve);
-  hold('audio', pc.reserve);
+function setBuffer(ms, me = pc) {
+  me.reserve = ms > 0 ? Math.min(ms, 4000) : 0;
+  hold('video', me.reserve, me);
+  hold('audio', me.reserve, me);
 }
-function hold(kind, ms) {
-  const r = pc.getReceivers().find(x => x.track.kind === kind);
+function hold(kind, ms, me = pc) {
+  const r = me.getReceivers().find(x => x.track.kind === kind);
   if (r && 'jitterBufferTarget' in r) r.jitterBufferTarget = ms || null;
 }
-async function handle({ n, sdp, ice, buffer, sound: hasSound, servers }) {
+const alive = me => me === pc || me === next;
+// Quem transmite testa outro caminho só com dados (comeback.js): aqui, cada pacote volta com o seu número
+let probe = null;
+async function answerProbe({ n, sdp, ice, servers }) {
+  if (ice) return probe && probe.offerId === n && probe.addIceCandidate(ice).catch(() => {});
+  if (!sdp) return;
+  if (probe) probe.close();
+  const me = probe = new RTCPeerConnection({ iceServers: servers || [] });
+  me.offerId = n;
+  me.ondatachannel = ({ channel }) => {
+    channel.binaryType = 'arraybuffer';
+    channel.onmessage = e => { try { channel.send(e.data.slice(0, 4)); } catch {} }; // fechou no meio
+  };
+  const answer = data => { if (probe === me) tx({ type: 'signal', data: { n, probing: true, ...data } }); };
+  me.onicecandidate = e => { if (e.candidate) answer({ ice: e.candidate }); };
+  setTimeout(() => { me.close(); if (probe === me) probe = null; }, 40000);
+  await me.setRemoteDescription(sdp);
+  await me.setLocalDescription(await me.createAnswer());
+  answer({ sdp: me.localDescription });
+}
+// O caminho testado é melhor. A imagem de agora continua até a do caminho novo estar chegando e
+// quem transmite confirmar (go), para a troca não deixar a tela preta.
+const SWAP_TIME = 15000;
+async function swapWhenReady(me) {
+  for (const end = Date.now() + SWAP_TIME; next === me && Date.now() < end; await new Promise(r => setTimeout(r, 100))) {
+    let frames = 0;
+    (await me.getStats()).forEach(r => { if (r.type === 'inbound-rtp' && r.kind === 'video') frames = r.framesDecoded || 0; });
+    if (frames < 3 || !me.go || next !== me) continue;
+    const old = pc;
+    pc = me;
+    next = null;
+    me.show();
+    if (old) old.close();
+    return tx({ type: 'signal', data: { n: me.offerId, ready: true } });
+  }
+  me.close();
+  if (next === me) next = null;
+}
+async function handle({ n, sdp, ice, buffer, sound: hasSound, servers, behind, probing, go }) {
+  if (probing) return answerProbe({ n, sdp, ice, servers });
+  if (go) return next && next.offerId === n && (next.go = true);
   if (sdp) {
-    const me = setup(n, hasSound, servers); // servers: onde perguntar o próprio endereço (route.js)
-    say('Conectando à transmissão...');
+    behind = !!behind && !!pc;
+    const me = setup(n, hasSound, servers, behind); // servers: onde perguntar o próprio endereço (route.js)
+    if (!behind) say('Conectando à transmissão...');
     await me.setRemoteDescription(sdp);
-    if (pc === me) setBuffer(buffer);
+    if (alive(me)) setBuffer(buffer, me);
     await me.setLocalDescription(await me.createAnswer());
-    if (pc === me) tx({ type: 'signal', data: { n, sdp: me.localDescription } });
-  } else if (ice && pc && pc.offerId === n) {
-    await pc.addIceCandidate(ice).catch(() => {});
+    if (alive(me)) tx({ type: 'signal', data: { n, canSwap: true, sdp: me.localDescription } });
+    if (behind) swapWhenReady(me).catch(() => {});
+  } else if (ice) {
+    const me = [pc, next].find(x => x && x.offerId === n);
+    if (me) await me.addIceCandidate(ice).catch(() => {});
   } else if (buffer !== undefined && pc && pc.offerId === n) setBuffer(buffer);
 }
 
