@@ -4,7 +4,7 @@
 // (o guia continua aberto para leitura, porque é ele que ensina a instalar)
 let radmin = false, misses = 0;
 const MAX_MISSES = 4; // conferências seguidas; menos que isso é só uma piscada
-const LOST = 'O Radmin VPN desligou. Quando ele voltar, seus amigos entram de novo sozinhos.';
+const LOST = 'O Radmin VPN desligou. Quem está ligado direto continua vendo. Os outros voltam sozinhos quando ele ligar.';
 let beforeLost = ''; // o que a linha de estado dizia antes disso
 function showGate() {
   // no ar ou assistindo, o portão não cobre a tela: a ligação pode voltar

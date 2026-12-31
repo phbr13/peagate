@@ -68,10 +68,12 @@ const say = t => { $('stxt').textContent = t; $('s').hidden = !t; };
 const tx = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 let ws, pc, next, chain = Promise.resolve(); // next: ligação que está sendo preparada por trás
 let audioOn = false, actx, gain, wait, srcNode;
+let ticket; // senha de retorno: prova que é a mesma página voltando. Só existe na memória
 
 // ---------- conexão com quem transmite ----------
 // Se cair (rede piscou, Wi-Fi, etc.), tenta voltar sozinho. Só para de tentar quando a
 // pessoa foi tirada ou bloqueada, ou quando o link não vale mais.
+// O vídeo não passa por esta conexão: enquanto ele estiver bem, a volta acontece por trás, sem aviso.
 let finalState = false, notAllowed = false, retries = 0;
 const FINAL = {
   kicked: 'Você foi tirado da transmissão.',
@@ -83,34 +85,66 @@ const CAN_RETURN = ['kicked', 'already-connected'];
 // dentro do Peagate, avisa a janela, para o botão Assistir abrir esta página de novo
 const tellApp = over => { if (parent !== window) parent.postMessage({ over }, '*'); };
 const ON_MESSAGE = {
-  joined() { retries = 0; say('Você entrou. A tela aparece aqui quando a transmissão começar.'); },
+  joined(m) {
+    retries = 0;
+    ticket = m.ticket;
+    if (m.back) return; // quem transmite confere se o vídeo continua valendo
+    drop();
+    say('Você entrou. A tela aparece aqui quando a transmissão começar.');
+  },
   signal(m) { chain = chain.then(() => handle(m.data)).catch(console.error); },
   stopped() { drop(); leaveFull(); say('A transmissão parou. Se ela voltar, aparece aqui sozinha.'); },
-  notallowed() { notAllowed = true; }, // continua tentando, caso liberem
-  ended() { leaveFull(); ws.close(); } // quem transmite fechou ou recarregou: tenta voltar
+  notallowed() { notAllowed = true; drop(); say(ONLY_GUESTS); }, // continua tentando, caso liberem
+  ended() { drop(); leaveFull(); ws.close(); }, // quem transmite fechou ou recarregou: tenta voltar
+  pong() { waiting = false; }
 };
+const ONLY_GUESTS = 'Esta transmissão é só para convidados. Se liberarem você, a tela aparece aqui sozinha.', FELL = 'A conexão caiu. Tentando de novo...';
+function finish(why) {
+  finalState = true;
+  drop();
+  leaveFull();
+  say(FINAL[why]);
+  $('again').hidden = !CAN_RETURN.includes(why);
+  tellApp(true);
+}
+// Quem transmite pode tirar alguém ou parar com os sinais caídos: o motivo vem pelo canal direto
+function onEnd(why) {
+  if (Object.hasOwn(FINAL, why)) { finish(why); return ws.close(); }
+  if (why === 'stopped' || why === 'notallowed') ON_MESSAGE[why]();
+}
+const videoOn = () => !!pc && ['connected', 'disconnected'].includes(pc.connectionState);
+// Se o outro PC some sem fechar a conexão, o navegador não percebe: pergunta de tempos em tempos
+const PING = 10000;
+let waiting = false;
+setInterval(() => {
+  if (!ws || ws.readyState !== 1) return;
+  if (waiting) return ws.lost(); // nem a pergunta anterior foi respondida
+  waiting = true;
+  tx({ type: 'ping' });
+}, PING);
 function connect(name) {
+  if (finalState) return;
   const sock = ws = new WebSocket(`ws://${location.host}/ws`);
-  notAllowed = false;
-  sock.onopen = () => tx({ type: 'join', token: q.get('t'), name });
+  notAllowed = waiting = false;
+  sock.onopen = () => tx({ type: 'join', token: q.get('t'), name, ticket, n: videoOn() ? pc.offerId : 0 });
   sock.onmessage = e => {
+    if (ws !== sock) return;
     const m = JSON.parse(e.data);
     if (ON_MESSAGE[m.type]) return ON_MESSAGE[m.type](m);
     if (!FINAL[m.type]) return;
     // numa reconexão, o outro lado pode ainda não ter percebido que a conexão antiga morreu
     if (m.type === 'already-connected' && retries > 0 && retries < 8) return;
-    finalState = true;
-    drop();
-    leaveFull();
-    say(FINAL[m.type]);
-    $('again').hidden = !CAN_RETURN.includes(m.type);
-    tellApp(true);
+    finish(m.type);
   };
-  sock.onclose = () => {
-    if (finalState) return;
-    drop();
+  sock.lost = sock.onclose = () => {
+    sock.onclose = null;
+    sock.close();
+    if (finalState || ws !== sock) return;
+    if (!videoOn()) {
+      drop();
+      say(notAllowed ? ONLY_GUESTS : FELL);
+    }
     retries++;
-    say(notAllowed ? 'Esta transmissão é só para convidados. Se liberarem você, a tela aparece aqui sozinha.' : 'A conexão caiu. Tentando de novo...');
     setTimeout(connect, notAllowed ? 5000 : Math.min(1000 * retries, 5000), name);
   };
 }
@@ -151,8 +185,20 @@ function setup(n, hasSound, servers, behind) {
   };
   me.onicecandidate = e => { if (e.candidate && alive(me)) tx({ type: 'signal', data: { n, ice: e.candidate } }); };
   // se o vídeo cair, quem transmite refaz a conexão sozinho; aqui só avisa
+  const signals = () => !!ws && ws.readyState === 1;
   me.onconnectionstatechange = () => {
-    if (pc === me && me.connectionState === 'failed') say('A conexão caiu. Tentando de novo...');
+    if (pc !== me || me.connectionState !== 'failed') return;
+    if (!signals()) drop();
+    say(FELL);
+  };
+  me.ondatachannel = ({ channel }) => {
+    me.talk = channel;
+    channel.onmessage = e => {
+      if (!alive(me)) return;
+      try { const { end } = JSON.parse(e.data); if (end) onEnd(end); } catch {}
+    };
+    // fechado do outro lado e sem sinais: acabou, mesmo que o motivo tenha se perdido no caminho
+    channel.onclose = () => { if (pc === me && !signals()) { drop(); say(FELL); } };
   };
   return me;
 }
@@ -203,7 +249,8 @@ async function swapWhenReady(me) {
   me.close();
   if (next === me) next = null;
 }
-async function handle({ n, sdp, ice, buffer, sound: hasSound, servers, behind, probing, go }) {
+async function handle({ n, sdp, ice, buffer, sound: hasSound, servers, behind, probing, go, end }) {
+  if (end) return onEnd(end);
   if (probing) return answerProbe({ n, sdp, ice, servers });
   if (go) return next && next.offerId === n && (next.go = true);
   if (sdp) {
@@ -234,12 +281,13 @@ setInterval(async () => {
   if (!s || !was || was.of !== me || pc !== me) return;
   const d = k => (s[k] || 0) - (was.s[k] || 0), secs = d('timestamp') / 1000;
   if (secs <= 0) return;
-  tx({ type: 'signal', data: { n: me.offerId, seen: {
+  // direto para o outro PC, sem passar pelos sinais
+  if (me.talk && me.talk.readyState === 'open') me.talk.send(JSON.stringify({ seen: {
     fps: d('framesDecoded') / secs, freezes: d('freezeCount'), frozen: d('totalFreezesDuration'), dropped: d('framesDropped'),
     decode: d('framesDecoded') ? d('totalDecodeTime') / d('framesDecoded') * 1000 : 0,
     delay: d('jitterBufferEmittedCount') ? d('jitterBufferDelay') / d('jitterBufferEmittedCount') * 1000 : 0,
     hidden: Number(document.hidden)
-  } } });
+  } }));
 }, 2000);
 
 // ---------- som junto com a imagem ----------
@@ -375,6 +423,13 @@ function tryUnlockAudio() {
 }
 document.addEventListener('pointerdown', tryUnlockAudio);
 document.addEventListener('keydown', tryUnlockAudio);
+
+// Fechou a página: avisa pelos dois lados, para sair da lista na hora
+addEventListener('pagehide', () => {
+  tx({ type: 'leave' });
+  if (pc && pc.talk && pc.talk.readyState === 'open') pc.talk.send('{"bye":true}');
+});
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); // voltou pelo botão do navegador
 
 // ---------- entrar ----------
 function enter(name) {

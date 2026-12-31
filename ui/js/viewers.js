@@ -1,6 +1,6 @@
 // Quem está assistindo: a lista e os avisos de quem entra e sai.
 const WAITING = 'Esperando você começar';
-const rows = new Map(); // id -> { li, stats, ip, name, self, out }; self = é este mesmo PC
+const rows = new Map(); // id -> { li, stats, ip, name, self, out, silent }; self = é este mesmo PC; silent: direct.js
 
 // ---------- avisos de entrada e saída ----------
 // Se a conexão de alguém pisca, a pessoa sai e volta em seguida: nesse caso não avisa nada
@@ -27,19 +27,29 @@ function viewerGone(r) {
 }
 
 // ---------- lista ----------
-function kick(id, ban) {
+// o vídeo para já, antes de o programa responder
+function kick(id) {
   if (rows.has(id)) rows.get(id).out = true; // foi de propósito: avisa sem esperar
-  tx({ type: 'kick', id, ban });
+  closePeer(id, 'kicked');
+  tx({ type: 'kick', id });
+}
+async function ban(ip, name) {
+  rows.forEach((r, id) => {
+    if (r.ip !== ip || r.self) return;
+    r.out = true;
+    closePeer(id, 'banned');
+  });
+  await command('/ban', { ip, name }); // pela conexão da janela, um pedido perdido passaria calado
+  loadBanned();
 }
 function addRow({ id, ip, name, self }) {
   const li = el('li', 'viewer'), stats = el('small', 'stats'), acts = el('div', 'acts');
-  const out = btn('Tirar', () => kick(id, false), 'quiet danger sm');
+  const out = btn('Tirar', () => kick(id), 'quiet danger sm');
   out.title = 'A pessoa sai, mas pode voltar pelo link';
   acts.append(out);
   if (!self) acts.append(btn('Bloquear', async () => {
     if (!await ask(`Bloquear ${name}? Essa pessoa sai agora e não consegue voltar. Se mudar de ideia, é só desbloquear em Amigos.`, 'Bloquear')) return;
-    kick(id, true);
-    setTimeout(loadBanned, 300);
+    ban(ip, name);
   }, 'quiet danger sm'));
   li.append(nameBlock(name, ip, stats), acts);
   $('list').append(li);
@@ -47,8 +57,9 @@ function addRow({ id, ip, name, self }) {
   if (stream) startPeer(id);
   refreshViewers();
 }
-function removeViewer(id) {
-  closePeer(id);
+// o único caminho para sair da lista, e ele sempre fecha o vídeo
+function removeViewer(id, why) {
+  closePeer(id, why);
   if (rows.has(id)) rows.get(id).li.remove();
   rows.delete(id);
   refreshViewers();

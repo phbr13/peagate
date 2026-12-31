@@ -1,5 +1,6 @@
 // Servidor local: entrega as páginas, atende a janela do app e liga quem transmite
 // a quem assiste. O vídeo não passa por aqui, vai direto de um PC para o outro (WebRTC).
+const crypto = require('crypto');
 const http = require('http');
 const net = require('net');
 const fs = require('fs');
@@ -17,7 +18,10 @@ const ROOT = path.join(__dirname, '..');
 const LAST_PORT = state.port + 20;
 const HEARTBEAT = 10000;
 
-const viewers = new Map(); // id -> { ws, ip, name }
+// ws fica null quando os sinais da pessoa caem e o vídeo dela continua (ui/js/direct.js)
+const viewers = new Map(); // id -> { ws, ip, name, self, ticket }
+const kicked = new Set(); // senhas de retorno de quem foi tirado: a página não volta sozinha
+const MAX_KICKED = 500;
 const banned = new Map(); // ip -> nome, até fechar o app
 let host = null; // conexão da janela do app
 let nextId = 1;
@@ -47,7 +51,7 @@ const APP_FILES = new Map([['/host.html', 'ui/host.html'], ['/host.css', 'ui/hos
 function changeWhitelist(w) {
   store.setWhitelist(w);
   // tira quem já estava assistindo e perdeu o acesso, e atualiza o status nos amigos
-  for (const v of viewers.values()) if (!store.canWatch(v.ip)) { send(v.ws, { type: 'notallowed' }); v.ws.close(); }
+  viewers.forEach((v, id) => { if (!v.self && !store.canWatch(v.ip)) cut(id, 'notallowed'); });
   discovery.announceAll();
   store.saveWhitelist();
 }
@@ -77,14 +81,24 @@ const API = {
   'POST /friends/add': (body, res) => changeFriend(res, ipFrom(body), {}),
   'POST /friends/nickname': (body, res) => changeFriend(res, ipFrom(body), { nickname: String(body.nickname || '').slice(0, 30) }),
   'POST /friends/remove': (body, res) => {
-    const ip = ipFrom(body), w = store.whitelist();
+    const ip = ipFrom(body), w = store.whitelist(), left = { ...w, ips: w.ips.filter(x => x !== ip) };
+    store.setWhitelist(left);
+    // sai na hora, mesmo quando qualquer pessoa com o link pode assistir. Antes de tudo, para nada impedir
+    viewers.forEach((v, id) => { if (v.ip === ip && !v.self) cut(id, w.enabled ? 'notallowed' : 'kicked'); });
     if (!store.removeFriend(ip)) res.statusCode = 500;
     discovery.forget(ip);
     discovery.announceTo(ip, false);
-    changeWhitelist({ ...w, ips: w.ips.filter(x => x !== ip) });
+    changeWhitelist(left);
   },
 
   'GET /banned': () => [...banned].map(([ip, name]) => ({ ip, name })),
+  // vale para o IP, e não para a entrada: a pessoa pode ter saído e voltado enquanto a pergunta estava aberta
+  'POST /ban': body => {
+    const ip = ipFrom(body);
+    if (!ip) return;
+    banned.set(ip, String(body.name || ip));
+    viewers.forEach((v, id) => { if (v.ip === ip && !v.self) cut(id, 'banned'); });
+  },
   'POST /unban': body => { banned.delete(ipFrom(body)); },
 
   'GET /whitelist': () => store.whitelist(),
@@ -151,6 +165,21 @@ setInterval(() => {
   }
 }, HEARTBEAT);
 
+// O único caminho para tirar alguém. Avisa a janela, que fecha o vídeo, mesmo que a pessoa esteja sem sinais
+function cut(id, why = '') {
+  const v = viewers.get(id);
+  if (!v) return;
+  viewers.delete(id);
+  send(host, { type: 'viewer-left', id, why });
+  if (why === 'kicked') {
+    kicked.add(v.ticket);
+    if (kicked.size > MAX_KICKED) kicked.delete(kicked.values().next().value);
+  }
+  if (!v.ws) return;
+  if (why) send(v.ws, { type: why });
+  v.ws.close();
+}
+
 function setLive(live) {
   state.live = live;
   discovery.announceAll(); // os amigos ficam sabendo na hora
@@ -159,7 +188,8 @@ function hostGone() {
   host = null;
   audiocap.stop();
   setLive(false);
-  viewers.forEach(v => send(v.ws, { type: 'ended' })); // eles tentam voltar sozinhos
+  // sem a janela não há vídeo: quem estava só com ele saiu, e os outros tentam voltar sozinhos
+  viewers.forEach((v, id) => { if (v.ws) send(v.ws, { type: 'ended' }); else viewers.delete(id); });
 }
 
 const HOST_MESSAGES = {
@@ -177,18 +207,15 @@ const HOST_MESSAGES = {
     if (v) send(v.ws, { type: 'signal', data: m.data });
   },
   kick: m => {
-    const v = viewers.get(m.id);
-    if (!v) return;
-    if (m.ban) banned.set(v.ip, v.name);
-    send(v.ws, { type: m.ban ? 'banned' : 'kicked' });
-    v.ws.close();
-  }
+    if (viewers.has(m.id)) cut(m.id, 'kicked');
+  },
+  gone: m => cut(m.id) // sem sinais e sem vídeo, ou se despediu
 };
 function onHost(ws) {
   // só existe uma janela. Se a página recarregou antes de a conexão antiga cair, ela tenta de novo
   if (host) return ws.close();
   host = ws;
-  viewers.forEach((v, id) => send(ws, { type: 'viewer-join', id, name: v.name, ip: v.ip, self: isSelf(v.ip) }));
+  viewers.forEach((v, id) => send(ws, { type: 'viewer-join', id, name: v.name, ip: v.ip, self: v.self }));
   ws.on('message', raw => {
     const m = parse(raw);
     if (host === ws && Object.hasOwn(HOST_MESSAGES, m.type)) HOST_MESSAGES[m.type](m);
@@ -196,12 +223,12 @@ function onHost(ws) {
   ws.on('close', () => { if (host === ws) hostGone(); });
 }
 
+const PAGE_CLOSED = 1001; // o navegador fechou a página ou foi para outra
 // motivo para não deixar entrar, ou null
 function refusal(m, ip) {
   if (m.token !== state.token) return 'badtoken';
   if (banned.has(ip)) return 'banned';
   if (!store.canWatch(ip)) return 'notallowed';
-  if ([...viewers.values()].some(v => v.ip === ip)) return 'already-connected';
   return null;
 }
 function viewerName(ip, given) {
@@ -209,24 +236,48 @@ function viewerName(ip, given) {
   const friend = store.friend(ip);
   return (friend && friend.nickname) || String(given || '').trim().slice(0, 30) || 'Visitante';
 }
+// a mesma página voltando: a senha de retorno só existe na memória dela e na nossa
+function returning(ticket, ip) {
+  if (typeof ticket !== 'string') return null;
+  for (const [id, v] of viewers) if (v.ticket === ticket && v.ip === ip) return id;
+  return null;
+}
 function onViewer(ws, ip) {
-  let id = null;
+  let id = null, left = false;
   ws.alive = true;
   ws.on('pong', () => { ws.alive = true; });
   ws.on('message', raw => {
     const m = parse(raw);
+    if (m.type === 'ping') return send(ws, { type: 'pong' }); // a página confere se ainda estamos aqui
+    if (id && (!viewers.has(id) || viewers.get(id).ws !== ws)) return; // já foi tirado, ou voltou por outra
+    if (m.type === 'leave') { left = true; return; }
     if (m.type === 'signal' && id) return send(host, { type: 'signal', from: id, data: m.data });
     if (m.type !== 'join' || id) return;
-    const no = refusal(m, ip);
+    const old = [...viewers].find(([, v]) => v.ip === ip), back = returning(m.ticket, ip);
+    // quem volta passa pelas mesmas conferências de quem entra
+    const no = refusal(m, ip) || kicked.has(m.ticket) && 'kicked' || old && old[1].ws && back === null && 'already-connected';
     if (no) { send(ws, { type: no }); return ws.close(); }
+    if (back !== null) {
+      const v = viewers.get(back), before = v.ws;
+      id = back;
+      v.ws = ws;
+      if (before) before.terminate();
+      send(ws, { type: 'joined', back: true, ticket: v.ticket });
+      return send(host, { type: 'viewer-back', id, n: m.n });
+    }
+    if (old) cut(old[0]); // recarregou a página enquanto estava sem sinais
     id = nextId++;
-    const name = viewerName(ip, m.name);
-    viewers.set(id, { ws, ip, name });
-    send(host, { type: 'viewer-join', id, name, ip, self: isSelf(ip) });
-    send(ws, { type: 'joined' });
+    const v = { ws, ip, name: viewerName(ip, m.name), self: isSelf(ip), ticket: crypto.randomBytes(16).toString('hex') };
+    viewers.set(id, v);
+    send(host, { type: 'viewer-join', id, name: v.name, ip, self: v.self });
+    send(ws, { type: 'joined', ticket: v.ticket });
   });
-  ws.on('close', () => {
-    if (viewers.delete(id)) send(host, { type: 'viewer-left', id });
+  ws.on('close', code => {
+    const v = viewers.get(id);
+    if (!v || v.ws !== ws) return; // já saiu, ou voltou por outra conexão
+    v.ws = null;
+    if (left || code === PAGE_CLOSED || !host) return cut(id);
+    send(host, { type: 'viewer-silent', id }); // a janela sabe se o vídeo continua
   });
 }
 wss.on('connection', (ws, req) => {

@@ -80,6 +80,8 @@ function qualityChanged(changed) {
   if (!stream) return;
   applyTrackHints();
   if (changed.includes('qCapture')) switchSource().catch(e => say(NO_SWITCH, `${e.name}: ${e.message}`));
+  // escolher o caminho pode ser por privacidade: quem está sem sinais não espera, sai e volta pelo caminho certo
+  if (changed.includes('qRoute')) rows.forEach((r, id) => { if (r.silent) { closePeer(id); gone(id); } });
   if (changed.some(k => RECONNECT.includes(k))) return startPeers();
   peers.forEach(pc => applyParams(pc));
   if (changed.includes('qBuffer')) peers.forEach((pc, to) => tx({ type: 'signal', to, data: { n: pc.offerId, buffer: qp().buffer } }));
@@ -170,9 +172,11 @@ const peers = new Map(); // id -> RTCPeerConnection
 // resposta atrasada da conexão anterior estragaria a nova.
 let offers = 0;
 
-function closePeer(id) {
+// why: o que a página de quem assiste vai dizer; vazio quando a ligação só está sendo refeita
+function closePeer(id, why = '') {
   const pc = peers.get(id);
   if (!pc) return;
+  lastWord(pc, why);
   dropNext(pc);
   dropProbe(pc);
   pc.onconnectionstatechange = null;
@@ -191,11 +195,14 @@ function dropNext(pc) {
 }
 // behind: prepara outra ligação, só pelo direto, sem mexer na que está valendo
 async function startPeer(id, behind = null) {
+  // sem sinais, a oferta não chegaria e a pessoa perderia a imagem que ainda tem: fica para a volta deles
+  if (rows.get(id).silent) { if (!behind) rows.get(id).redo = true; return; }
   if (behind) dropNext(behind); else closePeer(id);
   const servers = iceServers(), pc = new RTCPeerConnection({ iceServers: servers }), n = pc.offerId = ++offers;
   pc.relief = reliefFor(rows.get(id).ip);
   if (behind) behind.next = pc; else peers.set(id, pc);
   paceCapture();
+  openTalk(id, pc);
   const current = () => peers.get(id) === pc || !!behind && peers.get(id) === behind && behind.next === pc;
   chooseRoute(pc);
   setCodec(pc.addTransceiver(videoTrack(), { direction: 'sendonly', streams: [stream], sendEncodings: [encodingFor(null, pc.relief)] }));
@@ -221,12 +228,15 @@ async function onSignal({ from, data }) {
   if (data && data.probing) return onProbeSignal(from, data);
   const main = peers.get(from);
   const pc = main && data && [main, main.next].find(x => x && x.offerId === data.n);
-  if (main && data && data.ready && !pc) return startPeer(from); // trocou bem na hora em que desistimos dela
+  if (main && data && data.ready && !pc) return remake(from); // trocou bem na hora em que desistimos dela
   if (!pc) return;
   if (data.ready) return pc !== main && useNext(from, main);
   if (data.seen) return noteSeen(pc, data.seen);
   // vem da rede: o que não tem o formato certo é ignorado
-  if (data.ice) return typeof data.ice.candidate === 'string' && pc.route.offer(data.ice, () => pc.addIceCandidate(data.ice).catch(() => {}));
+  if (data.ice) {
+    const { candidate, sdpMid, sdpMLineIndex } = data.ice, ice = { candidate, sdpMid: String(sdpMid).slice(0, 20), sdpMLineIndex: Number(sdpMLineIndex) || 0 };
+    return typeof candidate === 'string' && candidate.length < 1000 && pc.route.offer(ice, () => pc.addIceCandidate(ice).catch(() => {}));
+  }
   if (!data.sdp || typeof data.sdp.sdp !== 'string') return;
   try {
     pc.canSwap = !!data.canSwap;

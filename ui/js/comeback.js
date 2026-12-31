@@ -53,7 +53,7 @@ function whyNot(direct, radmin) {
 }
 
 async function comeBack(id, pc, now = performance.now()) {
-  if (qp().route !== 'auto' || pc.next || probing || pc.connectionState !== 'connected') return;
+  if (qp().route !== 'auto' || pc.next || probing || pc.connectionState !== 'connected' || (rows.get(id) || {}).silent) return;
   const path = await currentPath(pc), { ip } = rows.get(id) || {};
   if (!ip || path === '?' || peers.get(id) !== pc) return;
   const d = wentDirect.get(ip);
@@ -105,6 +105,7 @@ async function comparePaths(id, pc) {
     const a = await carried(pc);
     await new Promise(r => setTimeout(r, 2000));
     const b = await carried(pc), usual = kbpsOf(a, b);
+    if (pc.probes !== probes || peers.get(id) !== pc) return { direct: null, radmin: null }; // saiu enquanto isso
     // uma ligação em cada caminho só para os engasgos, e as outras para a carga
     const [direct, radmin, ...loaders] = await Promise.all([false, true, ...Array(BACK.loaders).fill(false)].map(radmin => openLine(id, probes, radmin).catch(() => null)));
     if (!direct || !loaders.every(Boolean)) return { direct: null, radmin: null };
@@ -144,6 +145,7 @@ async function pingLine(channel) {
   const pause = now => { if (now - last > BACK.stuck) stuck += now - last; last = now; };
   channel.onmessage = ({ data }) => {
     const now = performance.now();
+    if (!(data instanceof ArrayBuffer) || data.byteLength !== 4 || trips.length >= sent.length) return; // vem da rede
     trips.push(now - sent[new DataView(data).getUint32(0)]);
     pause(now);
   };
