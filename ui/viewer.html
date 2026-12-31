@@ -168,20 +168,19 @@ function hold(kind, ms, me = pc) {
 }
 const alive = me => me === pc || me === next;
 // Quem transmite testa outro caminho só com dados (comeback.js): aqui, cada pacote volta com o seu número
-let probe = null;
+const probes = new Map(); // número da oferta -> ligação de teste
 async function answerProbe({ n, sdp, ice, servers }) {
-  if (ice) return probe && probe.offerId === n && probe.addIceCandidate(ice).catch(() => {});
+  if (ice) return probes.has(n) && probes.get(n).addIceCandidate(ice).catch(() => {});
   if (!sdp) return;
-  if (probe) probe.close();
-  const me = probe = new RTCPeerConnection({ iceServers: servers || [] });
-  me.offerId = n;
+  const me = new RTCPeerConnection({ iceServers: servers || [] });
+  probes.set(n, me);
   me.ondatachannel = ({ channel }) => {
     channel.binaryType = 'arraybuffer';
     channel.onmessage = e => { try { channel.send(e.data.slice(0, 4)); } catch {} }; // fechou no meio
   };
-  const answer = data => { if (probe === me) tx({ type: 'signal', data: { n, probing: true, ...data } }); };
+  const answer = data => { if (probes.has(n)) tx({ type: 'signal', data: { n, probing: true, ...data } }); };
   me.onicecandidate = e => { if (e.candidate) answer({ ice: e.candidate }); };
-  setTimeout(() => { me.close(); if (probe === me) probe = null; }, 40000);
+  setTimeout(() => { me.close(); probes.delete(n); }, 40000);
   await me.setRemoteDescription(sdp);
   await me.setLocalDescription(await me.createAnswer());
   answer({ sdp: me.localDescription });
