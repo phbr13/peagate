@@ -120,6 +120,34 @@ test('bloquear pede confirmação, e o bloqueado não tem botão para voltar', a
   await app.ev("$('bannedList').querySelector('button').click()");
   await app.until("$('bannedBox').hidden");
 });
+test('bloquear vale mesmo se a pessoa saiu e voltou com a pergunta aberta', async () => {
+  viewer = await app.page('http://' + LAN_IP);
+  await viewer.ev('setTimeout(() => location.reload(), 50); 1');
+  await app.until("rows.size === 1 && [...peers.values()][0]?.connectionState === 'connected'", 20000);
+  const old = await app.ev('[...rows.keys()][0]');
+  await app.ev(button('Bloquear'));
+  await (await app.page('http://' + LAN_IP)).ev('setTimeout(() => location.reload(), 50); 1');
+  await app.until(`rows.size === 1 && [...rows.keys()][0] !== ${old}`, 20000);
+  await app.ev("$('askYes').click()");
+  await app.until("rows.size === 0 && peers.size === 0 && !$('bannedBox').hidden");
+  await sleep(2000);
+  assert.equal(await app.ev('rows.size'), 0);
+  await app.ev("$('bannedList').querySelector('button').click()");
+  await app.until("$('bannedBox').hidden");
+});
+test('remover um amigo tira ele na hora, mesmo com qualquer pessoa podendo entrar', async () => {
+  await app.ev('setWhitelist({ enabled: false }).then(() => 1)');
+  viewer = await app.page('http://' + LAN_IP);
+  await viewer.ev('location.reload(); 1').catch(() => {});
+  const seeing = "rows.size === 1 && [...peers.values()][0]?.connectionState === 'connected'";
+  await app.until(seeing, 20000);
+  await sleep(2000); // a página já recarregou, e é a de agora que precisa sair
+  await app.until(seeing);
+  await app.ev(`window.cutPeer = [...peers.values()][0]; changeFriend('remove', { ip: '${LAN_IP}' }); 1`);
+  await app.until("cutPeer.connectionState === 'closed' && rows.size === 0", 3000);
+  await sleep(2000);
+  assert.equal(await app.ev('rows.size'), 0);
+});
 test('parar volta tudo ao começo', async () => {
   await app.ev("$('start').click()");
   await app.until("!stream && !$('still').hidden && $('status').textContent === IDLE");
