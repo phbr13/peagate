@@ -96,6 +96,26 @@ test('trocar para o monitor no ar fecha a captura antiga', async () => {
   assert.ok(f.width > 900 && f.fps > 1, JSON.stringify(f)); // com a tela parada, chegam poucos quadros
   await until(() => captures() === 1, 'sobrar uma captura');
 });
+test('para transmitir o monitor, não precisa listar as telas', async () => {
+  await sleep(500);
+  const listed = app.reported('listed').length;
+  await app.ev('stillAt = Date.now(); stopStream(); startStream()');
+  await app.until('!!videoTrack()?.own');
+  await app.ev("refreshSource().then(() => 1)");
+  assert.equal(app.reported('listed').slice(listed).filter(types => types === 'screen').length, 0, 'com uma janela travada no PC, a lista para o app por 3 s');
+});
+test('com o programa parado por 4 s, continua na captura boa', async () => {
+  await app.ev("console.log('[test] busy 4000')");
+  await sleep(6500);
+  assert.equal(await app.ev('ownCapture && !!videoTrack()?.own'), true);
+  assert.ok((await frames()).fps > 1);
+});
+test('se o videocap parar de mandar imagem, a captura do Chrome assume', async () => {
+  await app.ev('captures.values().next().value.onFrame = f => f.close(); 1');
+  await app.until("!!stream && !videoTrack().own && videoTrack().readyState === 'live'", 15000);
+  await app.ev('stopStream(); ownCapture = true; startStream()');
+  await app.until('!!videoTrack()?.own');
+});
 test('se o videocap quebrar, a captura do Chrome assume', async () => {
   process.kill(app.children('videocap.exe')[0]);
   await app.until("!!stream && !videoTrack().own && videoTrack().readyState === 'live'");

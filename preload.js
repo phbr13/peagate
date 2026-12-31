@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer, sharedTexture } = require('electron');
 
 contextBridge.exposeInMainWorld('screenCapture', {
   start: fps => ipcRenderer.invoke('capture-start', fps),
+  alive: () => ipcRenderer.invoke('capture-alive'),
   stop: id => ipcRenderer.send('capture-stop', id),
   setFps: (id, fps) => ipcRenderer.send('capture-fps', id, fps)
 });
