@@ -97,20 +97,21 @@ test('o relatório conta cada ligação e cada troca de caminho', async () => {
 });
 // ---- voltar do Radmin para o direto; o caminho é simulado, e o resto é de verdade ----
 const first = '[...peers.values()][0]', peerId = '[...peers.keys()][0]', state = '[...wentDirect.values()][0]';
-const seePath = path => app.ev(`currentPath = async pc => (pc === ${first} ? '${path}' : 'rede local'); 1`);
+const seePath = path => app.ev(`currentPath = async pc => (pc === ${first} ? '${path}' : pc.radmin ? 'Radmin' : 'rede local'); 1`);
 const check = () => app.ev(`comeBack(${peerId}, ${first}).then(() => 1)`);
 const retryNow = () => app.ev(`Object.assign(${state}, { wait: 1000, next: 1 }); 1`);
-test('o direto só ganha se for melhor em tudo que importa', async () => {
-  const radmin = { kbps: 4000, rtt: 35, loss: 0, before: 0 }, direct = { loss: 0, gap: 80, rtt: 20, kbps: 5200, asked: 5200 };
-  const better = (d, r) => app.ev(`isBetter(${JSON.stringify(d && { ...direct, ...d })}, ${JSON.stringify({ ...radmin, ...r })})`);
-  assert.equal(await better({}), true);
-  for (const [why, d, r] of [['não respondeu', null], ['perde dados', { loss: 0.03 }], ['engasga', { gap: 700 }], ['não leva o que foi pedido', { kbps: 4500 }],
-    ['igual ao Radmin', { kbps: 4000, asked: 4000 }], ['mais atrasado', { rtt: 90 }], ['os dois juntos não cabem', {}, { loss: 0.06 }]]) assert.equal(await better(d, r), false, why);
+test('o direto precisa levar mais sem travar mais, e não precisa ser perfeito', async () => {
+  const why = (direct, radmin) => app.ev(`whyNot(${JSON.stringify(direct && { kbps: 7000, stuck: 0, loss: 0, rtt: 50, ...direct })}, ${JSON.stringify(radmin && { kbps: 3500, stuck: 0, loss: 0, rtt: 39, ...radmin })})`);
+  assert.equal(await why({}, {}), '');
+  assert.equal(await why({ loss: 0.02, stuck: 250 }, {}), '', 'uma internet comum');
+  assert.equal(await why({ stuck: 1500 }, { stuck: 2000 }), '', 'os dois engasgam, o Radmin mais');
+  for (const [d, r, text] of [[null, {}, /não respondeu/], [{}, null, /medir o Radmin/], [{ kbps: 3700 }, {}, /não leva mais/], [{ stuck: 700 }, {}, /engasga/],
+    [{ stuck: 2500 }, { stuck: 2000 }, /engasga/], [{ loss: 0.05 }, {}, /perde/], [{ rtt: 110 }, {}, /atrasa/]]) assert.match(await why(d, r), text);
 });
 test('sem motivo para trocar, nem testa', async () => {
   await app.until(connected, 20000);
   await app.ev(`Object.assign(BACK, { wait: 0, watch: 2000, loadAt: 500, load: 800, open: 3000 }); window.tests = 0; window.held = 'Chrome'; holding = () => held;
-    const probe = probeDirect; probeDirect = (...a) => { tests++; return probe(...a); }; wentDirect.clear(); 1`);
+    const compare = comparePaths; comparePaths = (...a) => { tests++; return compare(...a); }; wentDirect.clear(); 1`);
   await seePath('Radmin');
   await check(); // nunca esteve no direto
   await seePath('rede local');
@@ -128,18 +129,19 @@ test('sem motivo para trocar, nem testa', async () => {
   await app.ev(`${state}.swaps = 0; 1`);
 });
 test('com o direto pior, fica no Radmin, não mexe na imagem e espera mais', async () => {
-  await app.ev(`window.old = ${first}; window.found = null; window.realBetter = isBetter; isBetter = d => { found = d; return false; }; 1`);
+  await app.ev(`window.old = ${first}; window.found = null; whyNot = d => { found = d; return 'motivo do teste'; }; 1`);
   await retryNow();
   await check();
-  const [same, next, wait, found] = await app.ev(`[${first} === old, !!old.next || !!old.probe, ${state}.wait, found]`);
+  const [same, next, wait, found] = await app.ev(`[${first} === old, !!old.next || !!old.probes, ${state}.wait, found]`);
   assert.deepEqual([same, next, wait], [true, false, 2000]);
-  assert.ok(found.loss < 0.05 && found.kbps > 1000 && found.rtt < 100, JSON.stringify(found)); // o teste de dados mediu de verdade
+  assert.ok(found && found.loss < 0.05 && found.kbps > 1000 && found.rtt < 100, JSON.stringify(found)); // o teste de dados mediu de verdade
+  assert.match(await app.ev('diagnosisReport()'), /Voltar do Radmin para o direto:[^]*já voltou 3 vezes[^]*ficou no Radmin: motivo do teste; direto: [\d,]+ Mbps/);
 });
 test('com o direto melhor, troca e a imagem continua', async () => {
   const viewer = await app.page('http://' + LAN_IP);
   await viewer.until('v.videoWidth > 0');
   await viewer.ev("window.before = pc; window.blank = false; new MutationObserver(() => { if (!$('s').hidden) blank = true; }).observe($('s'), { attributes: true }); 1");
-  await app.ev(`isBetter = () => true; window.old = ${first}; 1`);
+  await app.ev(`whyNot = () => ''; window.old = ${first}; 1`);
   await retryNow();
   await check();
   assert.deepEqual(await app.ev(`[${first} !== old, old.connectionState, ${state}.swaps]`), [true, 'closed', 1]);

@@ -11,7 +11,7 @@ const iceServers = () => (qp().route === 'radmin' ? [] : STUN);
 const viaRadmin = ip => isRadminIp(ip) || /^fdfd:/i.test(ip); // o Radmin também tem um IPv6
 const isRadmin = c => viaRadmin(((c && c.candidate) || '').split(' ')[4] || '');
 // os caminhos que já vêm na oferta e na resposta; os do Radmin sempre chegam separados também
-const withRoute = sdp => sdp.replace(/a=(candidate:[^\r\n]*)\r\n/gi, (line, candidate) => (isRadmin({ candidate }) === (qp().route === 'radmin') ? line : ''));
+const withRoute = (sdp, radmin = qp().route === 'radmin') => sdp.replace(/a=(candidate:[^\r\n]*)\r\n/gi, (line, candidate) => (isRadmin({ candidate }) === radmin ? line : ''));
 
 function chooseRoute(pc) {
   const { route } = qp();

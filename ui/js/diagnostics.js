@@ -85,6 +85,11 @@ setInterval(async () => {
   await Promise.all([...peers].map(([id, pc]) => measure(id, pc).catch(() => {}))); // saiu no meio: tudo bem
   if (!pane('settings').hidden) showDiagnosis();
 }, DIAG_STEP);
+// o que o comeback.js decidiu, e por quê
+function noteBack(ip, text) {
+  const person = diagnosis.get(ip);
+  if (person) (person.back ||= []).push(`${clock(Math.round((Date.now() - diagStart) / 1000))} ${text}`);
+}
 function resetDiagnosis() {
   diagnosis.clear();
   diagStart = Date.now();
@@ -195,7 +200,7 @@ async function diagnosisReport() {
   ];
   for (const p of diagnosis.values()) {
     const last = p.list[p.list.length - 1];
-    text.push('', `===== ${p.label} =====`, ...conclusions(p), `Caminho: ${last.path}. Formato: ${last.codec} (${last.encoder}). Ida e volta normal: ${Math.round(analyse(p).usualRtt)} ms.`, 'Caminhos usados:', ...paths(p).map(line => '  ' + line), '', table(p.list));
+    text.push('', `===== ${p.label} =====`, ...conclusions(p), `Caminho: ${last.path}. Formato: ${last.codec} (${last.encoder}). Ida e volta normal: ${Math.round(analyse(p).usualRtt)} ms.`, 'Caminhos usados:', ...paths(p).map(line => '  ' + line), ...(p.back ? ['Voltar do Radmin para o direto:', ...p.back.map(line => '  ' + line)] : []), '', table(p.list));
   }
   text.push('', 'tela, envia e mostra são quadros por segundo. prepara, decodifica, ida-volta e espera são milissegundos.',
     'estimativa (a internet, segundo o Chrome), limite-app e piso são Mbps. segura diz o que impede de enviar mais:',

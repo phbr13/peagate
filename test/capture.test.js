@@ -117,6 +117,7 @@ test('se o videocap parar de mandar imagem, a captura do Chrome assume', async (
   await app.until('!!videoTrack()?.own');
 });
 test('se o videocap quebrar, a captura do Chrome assume', async () => {
+  await until(() => captures() === 1, 'a captura anterior fechar');
   process.kill(app.children('videocap.exe')[0]);
   await app.until("!!stream && !videoTrack().own && videoTrack().readyState === 'live'");
   await app.ev('stopStream(); ownCapture = true');
