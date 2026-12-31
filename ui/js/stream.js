@@ -53,8 +53,9 @@ function stopStream() {
   stopTracks(stream);
   stream = null;
   stopAudio();
-  [...peers.keys()].forEach(closePeer);
+  [...peers.keys()].forEach(id => closePeer(id, 'stopped'));
   tx({ type: 'stopped' });
+  rows.forEach((r, id) => { if (r.silent) gone(id); }); // só tinham o vídeo
   setLive(false);
   play('stop');
   say(IDLE);

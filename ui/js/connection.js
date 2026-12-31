@@ -4,7 +4,9 @@ const tx = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 
 const ON_MESSAGE = {
   'viewer-join': m => { addRow(m); viewerCame(m); },
-  'viewer-left': m => { viewerGone(rows.get(m.id)); removeViewer(m.id); },
+  'viewer-left': m => { viewerGone(rows.get(m.id)); removeViewer(m.id, m.why); },
+  'viewer-silent': m => wentSilent(m),
+  'viewer-back': m => cameBack(m),
   'audio-info': m => onAudioInfo(m.text),
   signal: m => onSignal(m)
 };

@@ -3,6 +3,7 @@
 // prefere o Radmin, porque ele se apresenta como uma placa de rede a cabo.
 // Então os caminhos diretos vão primeiro. O Radmin só entra se nenhum deles funcionar.
 // No modo desenvolvedor dá para forçar um só: 'direct' nunca usa o Radmin, e 'radmin' só usa ele.
+const MAX_HELD = 100; // caminhos do Radmin guardados por pessoa; o normal são uns 5, e eles vêm da rede
 const DIRECT_FIRST = 3000; // ms, contados desde a resposta de quem assiste
 // Entre casas diferentes, cada PC precisa saber o próprio endereço na internet para se ligar direto.
 // Estes servidores só respondem isso: a imagem não passa por eles. O Chrome pergunta aos dois juntos.
@@ -27,7 +28,7 @@ function chooseRoute(pc) {
   let held = []; // o que fazer com cada caminho do Radmin; null = já liberou
   const release = () => { const all = held || []; held = null; all.forEach(use => use()); };
   pc.route = {
-    offer: (candidate, use) => (held && isRadmin(candidate) ? held.push(use) : use()),
+    offer: (candidate, use) => { if (!held || !isRadmin(candidate)) use(); else if (held.length < MAX_HELD) held.push(use); },
     answered: () => setTimeout(() => {
       if (!['connected', 'completed'].includes(pc.iceConnectionState)) release();
     }, DIRECT_FIRST)

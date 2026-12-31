@@ -71,6 +71,9 @@ test('nome que não é texto não quebra o programa', async () => {
 test('de fora, só as páginas de quem assiste', async () => {
   const status = path => fetch(`http://${LAN_IP}:${app.port}${path}`).then(r => r.status);
   assert.equal(await status('/'), 200);
+  const block = await fetch(`http://${LAN_IP}:${app.port}/ban`, { method: 'POST', body: JSON.stringify({ ip: '26.255.9.9' }) });
+  assert.equal(block.status, 404);
+  assert.deepEqual(await app.ev("fetch('/banned').then(r => r.json())"), []);
   for (const path of ['/host.html', '/friends', '/host-info', '/js/base.js', '/package.json', '/..%2fpackage.json']) assert.equal(await status(path), 404, path);
 });
 test('sem o código certo do link, não entra', async () => {
@@ -93,7 +96,7 @@ test('resposta estranha de quem assiste não vira erro na tela', async () => {
   const v = await joinAs(app);
   const offer = await until(() => v.got.find(m => m.data?.sdp), 'chegar a oferta de vídeo');
   await app.ev("say('limpo')");
-  for (const data of [{ ice: { candidate: 5 } }, { sdp: { type: 'answer' } }, { sdp: { type: 'answer', sdp: 'v=0' } }]) {
+  for (const data of [{ ice: { candidate: 5 } }, { ice: { candidate: 'x', sdpMid: { toString: 1 }, sdpMLineIndex: { valueOf: 1 } } }, { sdp: { type: 'answer' } }, { sdp: { type: 'answer', sdp: 'v=0' } }]) {
     v.send({ type: 'signal', data: { n: offer.data.n, ...data } });
     await sleep(300);
     assert.equal(await app.ev("$('status').textContent"), 'limpo', JSON.stringify(data));

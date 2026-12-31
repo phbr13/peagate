@@ -1,6 +1,6 @@
 // Quem está assistindo: a lista e os avisos de quem entra e sai.
 const WAITING = 'Esperando você começar';
-const rows = new Map(); // id -> { li, stats, ip, name, self, out }; self = é este mesmo PC
+const rows = new Map(); // id -> { li, stats, ip, name, self, out, silent }; self = é este mesmo PC; silent: direct.js
 
 // ---------- avisos de entrada e saída ----------
 // Se a conexão de alguém pisca, a pessoa sai e volta em seguida: nesse caso não avisa nada
@@ -27,13 +27,20 @@ function viewerGone(r) {
 }
 
 // ---------- lista ----------
+// o vídeo para já, antes de o programa responder
 function kick(id) {
   if (rows.has(id)) rows.get(id).out = true; // foi de propósito: avisa sem esperar
+  closePeer(id, 'kicked');
   tx({ type: 'kick', id });
 }
 async function ban(ip, name) {
-  rows.forEach(r => { if (r.ip === ip) r.out = true; });
-  await command('/ban', { ip, name });
+  rows.forEach((r, id) => {
+    if (r.ip !== ip || r.self) return;
+    r.out = true;
+    closePeer(id, 'banned');
+  });
+  const r = await command('/ban', { ip, name }); // pela conexão da janela, um pedido perdido passaria calado
+  if (r && !r.ok) toast(TROUBLE);
   loadBanned();
 }
 function addRow({ id, ip, name, self }) {
@@ -51,8 +58,9 @@ function addRow({ id, ip, name, self }) {
   if (stream) startPeer(id);
   refreshViewers();
 }
-function removeViewer(id) {
-  closePeer(id);
+// o único caminho para sair da lista, e ele sempre fecha o vídeo
+function removeViewer(id, why) {
+  closePeer(id, why);
   if (rows.has(id)) rows.get(id).li.remove();
   rows.delete(id);
   refreshViewers();

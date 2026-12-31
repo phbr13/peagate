@@ -29,7 +29,7 @@ function onAnnounce(msg, { address }) {
   let d;
   try { d = JSON.parse(msg.toString()); } catch { return; }
   if (!d || d.type !== 'peagate') return;
-  const link = String(d.link || ''), live = !!d.live && isFrom(link, address);
+  const link = typeof d.link === 'string' ? d.link : '', live = !!d.live && isFrom(link, address);
   peers.set(address, { link, live, ts: Date.now() });
   const mutual = Array.isArray(d.friends) && d.friends.includes(me);
   if (friend.mutual !== mutual) store.setFriend(address, { mutual });

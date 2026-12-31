@@ -74,7 +74,7 @@ test('com o F11, a tela do amigo também sai da tela cheia', async () => {
 test('numa queda, a tela cheia continua, com um botão e o F para sair', async () => {
   for (const leave of ["$('leave').click()", "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }))"]) {
     await goFull();
-    await viewer.ev('ws.close()');
+    await viewer.ev('pc.close(); ws.close()');
     await viewer.until("!$('s').hidden && $('bar').hidden");
     assert.equal(await viewer.ev(`${FULL} && $('leave').getBoundingClientRect().height > 0`), true);
     await viewer.ev(leave);
