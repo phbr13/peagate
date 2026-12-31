@@ -225,7 +225,8 @@ function refusal(m, ip) {
 function viewerName(ip, given) {
   if (isSelf(ip)) return 'Você';
   const friend = store.friend(ip);
-  return (friend && friend.nickname) || String(given || '').trim().slice(0, 30) || 'Visitante';
+  // vem da rede: String() de um objeto qualquer pode dar erro e abrir um aviso no PC de quem transmite
+  return (friend && friend.nickname) || (typeof given === 'string' ? given : '').trim().slice(0, 30) || 'Visitante';
 }
 function onViewer(ws, ip) {
   let id = null;

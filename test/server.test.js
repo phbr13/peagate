@@ -59,6 +59,15 @@ test('pedidos e mensagens malformados não quebram o programa', async () => {
   assert.deepEqual(app.reported('broke'), []);
   assert.equal((await fetch(`http://localhost:${app.port}/host-info`)).status, 200);
 });
+test('nome que não é texto não quebra o programa', async () => {
+  for (const name of [{ toString: 1 }, { toString: null, valueOf: null }, ['a'], 5]) {
+    const v = await joinAs(app, name);
+    await app.until("[...rows.values()].some(r => r.name === 'Visitante')");
+    v.leave();
+    await app.until('rows.size === 0');
+  }
+  assert.deepEqual(app.reported('broke'), []);
+});
 test('de fora, só as páginas de quem assiste', async () => {
   const status = path => fetch(`http://${LAN_IP}:${app.port}${path}`).then(r => r.status);
   assert.equal(await status('/'), 200);
