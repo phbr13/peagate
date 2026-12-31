@@ -195,6 +195,7 @@ function dropNext(pc) {
 }
 // behind: prepara outra ligação, só pelo direto, sem mexer na que está valendo
 async function startPeer(id, behind = null) {
+  if (rows.get(id).out) return; // está saindo: nada devolve o vídeo
   // sem sinais, a oferta não chegaria e a pessoa perderia a imagem que ainda tem: fica para a volta deles
   if (rows.get(id).silent) { if (!behind) rows.get(id).redo = true; return; }
   if (behind) dropNext(behind); else closePeer(id);
@@ -234,7 +235,8 @@ async function onSignal({ from, data }) {
   if (data.seen) return noteSeen(pc, data.seen);
   // vem da rede: o que não tem o formato certo é ignorado
   if (data.ice) {
-    const { candidate, sdpMid, sdpMLineIndex } = data.ice, ice = { candidate, sdpMid: String(sdpMid).slice(0, 20), sdpMLineIndex: Number(sdpMLineIndex) || 0 };
+    const { candidate, sdpMid, sdpMLineIndex } = data.ice;
+    const ice = { candidate, sdpMid: typeof sdpMid === 'string' ? sdpMid.slice(0, 20) : null, sdpMLineIndex: Number.isInteger(sdpMLineIndex) ? sdpMLineIndex : 0 };
     return typeof candidate === 'string' && candidate.length < 1000 && pc.route.offer(ice, () => pc.addIceCandidate(ice).catch(() => {}));
   }
   if (!data.sdp || typeof data.sdp.sdp !== 'string') return;

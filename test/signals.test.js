@@ -123,6 +123,16 @@ test('bloquear vale mesmo se a pessoa saiu e voltou com a pergunta aberta', asyn
   await app.ev(`command('/unban', { ip: '${LAN_IP}' }).then(() => 1)`);
   await reopen();
 });
+test('se o pedido de bloquear falha, o vídeo não volta sozinho e a pessoa fica sabendo', async () => {
+  await app.ev(`window.realFetch = fetch; fetch = (url, o) => String(url).includes('/ban') && o ? Promise.resolve(new Response('', { status: 500 })) : realFetch(url, o);
+    window.cutPeer = ${PEER}; $('toast').innerHTML = ''; ban('${LAN_IP}', 'Fulano'); 1`);
+  await app.until("cutPeer.connectionState === 'closed' && $('toast').textContent.includes(TROUBLE)");
+  await app.ev('startPeers(); 1');
+  await sleep(500);
+  assert.equal(await app.ev('peers.size'), 0);
+  await app.ev('fetch = realFetch; 1');
+  await reopen();
+});
 test('cortar fecha também a ligação que estava sendo preparada e as de teste', async () => {
   await app.ev(`window.all = [${PEER}]; { const P = RTCPeerConnection; RTCPeerConnection = function (...a) { const p = new P(...a); all.push(p); return p; }; window.RealPC = P; }
     startPeer(${ID}, ${PEER}); comparePaths(${ID}, ${PEER}).catch(() => {}); 1`);

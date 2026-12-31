@@ -39,7 +39,8 @@ async function ban(ip, name) {
     r.out = true;
     closePeer(id, 'banned');
   });
-  await command('/ban', { ip, name }); // pela conexão da janela, um pedido perdido passaria calado
+  const r = await command('/ban', { ip, name }); // pela conexão da janela, um pedido perdido passaria calado
+  if (r && !r.ok) toast(TROUBLE);
   loadBanned();
 }
 function addRow({ id, ip, name, self }) {
