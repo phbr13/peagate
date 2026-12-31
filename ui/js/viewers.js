@@ -27,19 +27,23 @@ function viewerGone(r) {
 }
 
 // ---------- lista ----------
-function kick(id, ban) {
+function kick(id) {
   if (rows.has(id)) rows.get(id).out = true; // foi de propósito: avisa sem esperar
-  tx({ type: 'kick', id, ban });
+  tx({ type: 'kick', id });
+}
+async function ban(ip, name) {
+  rows.forEach(r => { if (r.ip === ip) r.out = true; });
+  await command('/ban', { ip, name });
+  loadBanned();
 }
 function addRow({ id, ip, name, self }) {
   const li = el('li', 'viewer'), stats = el('small', 'stats'), acts = el('div', 'acts');
-  const out = btn('Tirar', () => kick(id, false), 'quiet danger sm');
+  const out = btn('Tirar', () => kick(id), 'quiet danger sm');
   out.title = 'A pessoa sai, mas pode voltar pelo link';
   acts.append(out);
   if (!self) acts.append(btn('Bloquear', async () => {
     if (!await ask(`Bloquear ${name}? Essa pessoa sai agora e não consegue voltar. Se mudar de ideia, é só desbloquear em Amigos.`, 'Bloquear')) return;
-    kick(id, true);
-    setTimeout(loadBanned, 300);
+    ban(ip, name);
   }, 'quiet danger sm'));
   li.append(nameBlock(name, ip, stats), acts);
   $('list').append(li);

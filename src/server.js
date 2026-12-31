@@ -51,6 +51,16 @@ function changeWhitelist(w) {
   discovery.announceAll();
   store.saveWhitelist();
 }
+// tira quem está assistindo deste IP. Avisa a janela já, sem esperar a página fechar a conexão
+function cutIp(ip, why) {
+  for (const [id, v] of viewers) {
+    if (v.ip !== ip || isSelf(ip)) continue;
+    viewers.delete(id);
+    send(host, { type: 'viewer-left', id });
+    send(v.ws, { type: why });
+    v.ws.close();
+  }
+}
 const ipFrom = body => String(body.ip || '').trim();
 // quem já está na lista continua valendo, mesmo com um IP que hoje não seria aceito
 function changeFriend(res, ip, change) {
@@ -78,6 +88,8 @@ const API = {
   'POST /friends/nickname': (body, res) => changeFriend(res, ipFrom(body), { nickname: String(body.nickname || '').slice(0, 30) }),
   'POST /friends/remove': (body, res) => {
     const ip = ipFrom(body), w = store.whitelist();
+    // sai na hora, mesmo quando qualquer pessoa com o link pode assistir
+    cutIp(ip, w.enabled ? 'notallowed' : 'kicked');
     if (!store.removeFriend(ip)) res.statusCode = 500;
     discovery.forget(ip);
     discovery.announceTo(ip, false);
@@ -85,6 +97,13 @@ const API = {
   },
 
   'GET /banned': () => [...banned].map(([ip, name]) => ({ ip, name })),
+  // vale para o IP, e não para a entrada: a pessoa pode ter saído e voltado enquanto a pergunta estava aberta
+  'POST /ban': body => {
+    const ip = ipFrom(body);
+    if (!ip) return;
+    banned.set(ip, String(body.name || ip));
+    cutIp(ip, 'banned');
+  },
   'POST /unban': body => { banned.delete(ipFrom(body)); },
 
   'GET /whitelist': () => store.whitelist(),
@@ -179,8 +198,7 @@ const HOST_MESSAGES = {
   kick: m => {
     const v = viewers.get(m.id);
     if (!v) return;
-    if (m.ban) banned.set(v.ip, v.name);
-    send(v.ws, { type: m.ban ? 'banned' : 'kicked' });
+    send(v.ws, { type: 'kicked' });
     v.ws.close();
   }
 };
