@@ -7,6 +7,7 @@ const STUCK = 400; // ms sem andar até trocar a esteira por onde os quadros pas
 const MAX_RENEWALS = 5; // trocas seguidas sem resultado: usa a captura do Chrome
 const CHECK = 100; // ms entre as conferências
 const MAX_SILENCE = 25; // conferências sem quadro novo; com a tela parada vêm 5 por segundo
+const GRACE = 1000; // ms para chegar um quadro depois que o programa volta a responder
 const captures = new Map(); // número da captura -> { onFrame, onEnd }
 const CAN_CAPTURE = 'screenCapture' in window && 'MediaStreamTrackGenerator' in window;
 let ownCapture = CAN_CAPTURE; // vira false se quebrar; escolher a captura de novo tenta outra vez
@@ -38,7 +39,7 @@ async function captureOwn(fps) {
   await encoderReady;
   const id = await screenCapture.start(fps);
   if (!id) return null;
-  let track, writer, queue, moved, renewals = 0, silence = 0;
+  let track, writer, queue, moved, renewals = 0, silence = 0, asked = false;
   const openTrack = own => {
     track = new MediaStreamTrackGenerator({ kind: 'video' });
     writer = track.writable.getWriter();
@@ -52,6 +53,7 @@ async function captureOwn(fps) {
   const first = new Promise(resolve => captures.set(id, {
     onFrame(frame) {
       silence = 0;
+      asked = false;
       track.own.height = frame.displayHeight;
       resolve(true);
       if (queue >= MAX_QUEUE) return frame.close();
@@ -76,7 +78,7 @@ async function captureOwn(fps) {
   // rede de segurança: a esteira presa não volta mais, então troca por outra sem parar a captura
   function unstick() {
     if (track !== videoTrack()) return;
-    if (++silence > MAX_SILENCE) return giveUp();
+    if (++silence > MAX_SILENCE) return asked ? giveUp() : askProgram();
     if (!queue || performance.now() - moved < STUCK) return;
     if (++renewals > MAX_RENEWALS) return giveUp();
     const old = track;
@@ -84,12 +86,22 @@ async function captureOwn(fps) {
     useTrack(track).catch(() => {});
     old.stop();
   }
+  // Com uma janela travada no PC, listar as telas para o programa por 3 s, e nenhum quadro passa.
+  // Isso não é defeito da captura: só desiste se, com ele respondendo, a imagem ainda não vier
+  async function askProgram() {
+    asked = true;
+    silence = -Infinity;
+    await screenCapture.alive();
+    if (asked) silence = MAX_SILENCE - GRACE / CHECK;
+  }
   function giveUp() { // continua com a captura do Chrome
     clearInterval(watch);
     ownCapture = false;
     switchSource().catch(() => stopStream());
   }
-  const ok = await Promise.race([first, new Promise(r => setTimeout(r, FIRST_FRAME, false))]);
+  const within = ms => Promise.race([first, new Promise(r => setTimeout(r, ms, null))]); // null: ainda nada
+  let ok = await within(FIRST_FRAME);
+  if (ok === null) ok = await screenCapture.alive().then(() => within(GRACE));
   if (ok) return new MediaStream([track]);
   track.own.release();
   track.stop();

@@ -35,7 +35,12 @@ class BrowserWindow extends electron.BrowserWindow {
     report('window', JSON.stringify([options.width, options.height]));
     super({ ...options, x: -5000, y: 0, focusable: false, skipTaskbar: true });
     // o que o F11 faz; o teste pede escrevendo no console da página
-    this.webContents.on('console-message', e => { if (e.message === '[test] f11') this.setFullScreen(!this.isFullScreen()); });
+    this.webContents.on('console-message', e => {
+      if (e.message === '[test] f11') this.setFullScreen(!this.isFullScreen());
+      // o que uma janela travada no PC causa ao listar as telas: o programa inteiro para
+      const busy = /^\[test\] busy (\d+)$/.exec(e.message);
+      if (busy) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(busy[1]));
+    });
   }
   maximize() { report('maximized', ''); } // de verdade, ela apareceria na tela
 }
@@ -45,7 +50,9 @@ const answers = TEST_ANSWERS.split(',').filter(Boolean).map(Number);
 const dialog = Object.create(electron.dialog, {
   showMessageBox: { value: async (_, options) => { report('asked', options.message); return { response: answers.shift() ?? 0 }; } }
 });
-const forTests = Object.create(electron, { dialog: { value: dialog }, BrowserWindow: { value: BrowserWindow }, shell: { value: shell } });
+// anota cada vez que o app lista as telas
+const desktopCapturer = { getSources: options => { report('listed', options.types.join()); return electron.desktopCapturer.getSources(options); } };
+const forTests = Object.create(electron, { desktopCapturer: { value: desktopCapturer }, dialog: { value: dialog }, BrowserWindow: { value: BrowserWindow }, shell: { value: shell } });
 Module._load = (name, ...rest) => (name === 'electron' ? forTests : load(name, ...rest));
 
 electron.app.whenReady().then(() => electron.session.defaultSession.on('will-download', (e, item) => {

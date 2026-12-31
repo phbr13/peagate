@@ -126,8 +126,8 @@ async function chooseSource(s) {
   if (stream) switchSource().catch(e => say(NO_SWITCH, `${e.name}: ${e.message}`));
   else { stillAt = 0; refreshStill(); }
 }
-function sourceCard(s, selected) {
-  const b = btn('', () => chooseSource(s), 'src' + (selected ? ' on' : ''));
+function sourceCard(s) {
+  const b = btn('', () => chooseSource(s), 'src' + (s.chosen ? ' on' : ''));
   const img = el('img'), name = el('span', '', s.name || 'Tela');
   if (s.thumb) img.src = s.thumb;
   img.alt = '';
@@ -140,12 +140,12 @@ $('pickSource').onclick = async () => {
   const grid = $('pickGrid');
   grid.textContent = 'Procurando telas e janelas...';
   $('picker').showModal();
-  const [list, cur] = await Promise.all([getJson('/sources').catch(() => []), refreshSource().catch(() => ({}))]);
+  const list = await getJson('/sources').catch(() => []);
   grid.textContent = list.length ? '' : 'Não foi possível listar as telas. Feche esta janela e tente de novo.';
   for (const [title, items] of [['Monitores', list.filter(s => s.screen)], ['Janelas abertas', list.filter(s => !s.screen)]]) {
     if (!items.length) continue;
     const cards = el('div', 'grid');
-    cards.append(...items.map(s => sourceCard(s, s.id === cur.id)));
+    cards.append(...items.map(s => sourceCard(s)));
     grid.append(el('h3', '', title), cards);
   }
 };

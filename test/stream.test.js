@@ -95,7 +95,7 @@ test('tirado, volta pelo botão Entrar de novo e pelo Assistir', async () => {
   await app.ev("switchTab('share')");
   await app.ev(button('Tirar'));
   await viewer.until("!$('again').hidden && !$('s').hidden");
-  assert.equal(await app.ev('rows.size'), 0);
+  await app.until('rows.size === 0'); // o aviso chega à janela um instante depois
   await viewer.ev("$('again').click()");
   await app.until('rows.size === 1');
   await app.ev(button('Tirar'));

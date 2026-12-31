@@ -12,10 +12,8 @@ const EXE = exePath('videocap.exe');
 const running = new Map(); // número da captura -> processo
 let nextId = 1;
 
-function targetOf(src) {
-  if (src.id.startsWith('window:')) return ['--janela=' + src.id.split(':')[1]];
-  const display = screen.getAllDisplays().find(d => String(d.id) === src.display_id);
-  if (!display) return null;
+function argsOf({ window, display }) {
+  if (window) return ['--janela=' + window];
   const { x, y, width, height } = display.bounds;
   const p = screen.dipToScreenPoint({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) });
   return ['--x=' + p.x, '--y=' + p.y];
@@ -24,10 +22,10 @@ function targetOf(src) {
 // devolve o número da captura, ou 0 se não der para usar
 async function start(frame, fps) {
   if (!fs.existsSync(EXE)) return 0;
-  const src = await sources.current(), target = src && targetOf(src);
+  const target = await sources.target();
   if (!target) return 0;
   const id = nextId++;
-  const p = spawn(EXE, ['--pai=' + process.pid, '--fps=' + (Number(fps) || 60), ...target], { windowsHide: true });
+  const p = spawn(EXE, ['--pai=' + process.pid, '--fps=' + (Number(fps) || 60), ...argsOf(target)], { windowsHide: true });
   running.set(id, p);
   let rest = '';
   p.stdin.on('error', () => {}); // fechou antes de ler: tudo bem
@@ -75,6 +73,7 @@ function stop(id) {
 // isApp: só a página do app pode pedir a captura (main.js)
 function listen(isApp) {
   ipcMain.handle('capture-start', (e, fps) => (isApp(e) ? start(e.senderFrame, fps) : 0));
+  ipcMain.handle('capture-alive', () => true); // só responde quando o programa não está ocupado
   ipcMain.on('capture-stop', (e, id) => { if (isApp(e)) stop(id); });
   ipcMain.on('capture-fps', (e, id, fps) => { if (isApp(e) && Number(fps) > 0) tell(id, 'FPS ' + Number(fps)); });
 }

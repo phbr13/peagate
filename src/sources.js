@@ -24,6 +24,14 @@ async function get(types, thumbnailSize = NO_THUMB) {
   catch (e) { console.error('lista de telas:', e.message); return []; }
 }
 
+// Listar para o programa inteiro por 3 s se alguma janela do PC estiver travada, e os quadros passam
+// por ele. Por isso o monitor não é procurado na lista: a tela dele já é conhecida.
+const monitors = new Map(); // id na lista -> número do monitor no Windows
+function chosenDisplay() {
+  if (!chosen) return screen.getPrimaryDisplay();
+  return screen.getAllDisplays().find(d => String(d.id) === monitors.get(chosen.id));
+}
+
 // Só procura no tipo escolhido: com as janelas junto, a foto de um monitor levava o dobro do tempo
 const getChosen = async thumbnailSize => pick(await get([chosen ? chosen.id.split(':')[0] : 'screen'], thumbnailSize));
 
@@ -51,16 +59,26 @@ function photo(src) {
 module.exports = {
   choose(id, name) { chosen = id ? { id: String(id), name: String(name || '') } : null; },
   current: () => getChosen(),
+  // o que o videocap deve capturar: { display } ou { window }, ou null se não existe mais
+  async target() {
+    const display = chosenDisplay();
+    if (display) return { display };
+    const src = await getChosen();
+    return src && src.id.startsWith('window:') ? { window: windowId(src.id) } : null;
+  },
   // name null = monitor principal; available false = a janela escolhida foi fechada
   async describe(withThumb) {
+    const name = chosen && chosen.name;
+    if (!withThumb && chosenDisplay()) return { name, available: true };
     const src = await getChosen(withThumb ? { width: 960, height: 540 } : NO_THUMB);
-    return { id: src && src.id, name: chosen && chosen.name, available: !!src, thumb: withThumb && src ? photo(src) : undefined };
+    return { name, available: !!src, thumb: withThumb && src ? photo(src) : undefined };
   },
   async list() {
     const [all, others] = await Promise.all([get(TYPES, { width: 320, height: 180 }), overlays()]);
     const hidden = new Set([...others, ...BrowserWindow.getAllWindows().map(w => windowId(w.getMediaSourceId()))]);
-    const monitors = nameMonitors(all.filter(s => s.id.startsWith('screen:')));
-    return all.filter(s => monitors.has(s.id) || !hidden.has(windowId(s.id)))
-      .map(s => ({ id: s.id, name: monitors.get(s.id) || s.name, screen: monitors.has(s.id), thumb: photo(s) }));
+    const screens = all.filter(s => s.id.startsWith('screen:')), names = nameMonitors(screens), current = pick(all);
+    screens.forEach(s => monitors.set(s.id, s.display_id));
+    return all.filter(s => names.has(s.id) || !hidden.has(windowId(s.id)))
+      .map(s => ({ id: s.id, name: names.get(s.id) || s.name, screen: names.has(s.id), chosen: s === current, thumb: photo(s) }));
   }
 };
